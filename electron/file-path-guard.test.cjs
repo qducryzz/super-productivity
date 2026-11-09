@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs');
+const directoryLinkType = process.platform === 'win32' ? 'junction' : 'dir';
 
 require('ts-node/register/transpile-only');
 
@@ -78,7 +79,7 @@ test('canonicalizes: a symlink resolving INTO the protected dir is rejected', ()
   const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-out-'));
   try {
     const link = path.join(outsideDir, 'sneaky');
-    fs.symlinkSync(protectedDir, link);
+    fs.symlinkSync(protectedDir, link, directoryLinkType);
     assert.throws(
       () => assertPathOutside(protectedDir, path.join(link, 'simpleSettings')),
       /protected directory/,
@@ -87,7 +88,7 @@ test('canonicalizes: a symlink resolving INTO the protected dir is rejected', ()
     assert.equal(isPathInsideDir(protectedDir, path.join(link, 'simpleSettings')), true);
     // A symlink resolving OUTSIDE is still allowed.
     const linkOut = path.join(protectedDir, 'out');
-    fs.symlinkSync(outsideDir, linkOut);
+    fs.symlinkSync(outsideDir, linkOut, directoryLinkType);
     assert.doesNotThrow(() =>
       assertPathOutside(protectedDir, path.join(linkOut, 'main.json')),
     );

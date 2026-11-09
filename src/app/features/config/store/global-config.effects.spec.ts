@@ -1,7 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { Subject } from 'rxjs';
+import { Observable, of, Subject } from 'rxjs';
+import { AppDataComplete } from '../../../op-log/model/model-config';
+import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
+import { selectConfigFeatureState } from './global-config.reducer';
 import { Action } from '@ngrx/store';
 import { GlobalConfigEffects } from './global-config.effects';
 import {
@@ -36,6 +39,7 @@ describe('GlobalConfigEffects', () => {
     isElectron = false,
     isMac = false,
     keyboardLayoutService?: KeyboardLayoutService,
+    dataReady$: Observable<boolean> = of(true),
   ): void => {
     actions$ = new Subject<Action>();
     dateServiceSpy = jasmine.createSpyObj('DateService', [
@@ -52,6 +56,10 @@ describe('GlobalConfigEffects', () => {
         provideMockActions(() => actions$),
         provideMockStore(),
         { provide: LOCAL_ACTIONS, useValue: actions$ },
+        {
+          provide: DataInitStateService,
+          useValue: { isAllDataLoadedInitially$: dataReady$ },
+        },
         { provide: DateService, useValue: dateServiceSpy },
         {
           provide: LanguageService,
@@ -463,6 +471,33 @@ describe('GlobalConfigEffects', () => {
     });
 
     describe('registerGlobalShortcutInitially$', () => {
+      it('waits for replay and registers the recovered shortcut instead of the snapshot', async () => {
+        const ready$ = new Subject<boolean>();
+        setup(true, false, undefined, ready$);
+        const selector = store.overrideSelector(
+          selectConfigFeatureState,
+          DEFAULT_GLOBAL_CONFIG,
+        );
+        const subscription = effects.registerGlobalShortcutInitially$.subscribe();
+        actions$.next(
+          loadAllData({
+            appDataComplete: { globalConfig: DEFAULT_GLOBAL_CONFIG } as AppDataComplete,
+          }),
+        );
+        await Promise.resolve();
+        expect(registerGlobalShortcutsSpy).not.toHaveBeenCalled();
+        const keyboard = {
+          ...DEFAULT_GLOBAL_CONFIG.keyboard,
+          globalShowHide: 'Ctrl+Alt+Shift+X',
+        };
+        selector.setResult({ ...DEFAULT_GLOBAL_CONFIG, keyboard });
+        store.refreshState();
+        ready$.next(true);
+        await new Promise<void>((resolve) => setTimeout(resolve));
+        expect(registerGlobalShortcutsSpy).toHaveBeenCalledOnceWith(keyboard);
+        subscription.unsubscribe();
+      });
+
       it('should register shortcuts initially in Electron', (done) => {
         setup(true, false);
 
@@ -470,6 +505,10 @@ describe('GlobalConfigEffects', () => {
           ...DEFAULT_GLOBAL_CONFIG.keyboard,
           globalShowHide: 'Ctrl+X',
         };
+        store.overrideSelector(selectConfigFeatureState, {
+          ...DEFAULT_GLOBAL_CONFIG,
+          keyboard: keyboardCfg,
+        });
         effects.registerGlobalShortcutInitially$.subscribe(() => {
           expect(registerGlobalShortcutsSpy).toHaveBeenCalledWith(keyboardCfg);
           done();
@@ -497,6 +536,10 @@ describe('GlobalConfigEffects', () => {
           globalShowHide: 'Ctrl+Y',
         };
 
+        store.overrideSelector(selectConfigFeatureState, {
+          ...DEFAULT_GLOBAL_CONFIG,
+          keyboard: keyboardCfg,
+        });
         effects.registerGlobalShortcutInitially$.subscribe(() => {
           expect(registerGlobalShortcutsSpy).toHaveBeenCalledWith(
             jasmine.objectContaining({

@@ -31,9 +31,9 @@ import { MockStore } from '@ngrx/store/testing';
 
 import { getTestBed, TestBed } from '@angular/core/testing';
 import {
-  BrowserDynamicTestingModule,
-  platformBrowserDynamicTesting,
-} from '@angular/platform-browser-dynamic/testing';
+  BrowserTestingModule,
+  platformBrowserTesting,
+} from '@angular/platform-browser/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 // Type definitions for window.ea are in ./app/core/window-ea.d.ts
 
@@ -213,12 +213,8 @@ TestBed.configureTestingModule = function (
 };
 
 // First, initialize the Angular testing environment.
-getTestBed().initTestEnvironment(
-  BrowserDynamicTestingModule,
-  platformBrowserDynamicTesting(),
-  {
-    teardown: { destroyAfterEach: false },
-    errorOnUnknownElements: true,
-    errorOnUnknownProperties: true,
-  },
-);
+getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting(), {
+  teardown: { destroyAfterEach: false },
+  errorOnUnknownElements: true,
+  errorOnUnknownProperties: true,
+});

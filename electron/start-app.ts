@@ -310,15 +310,16 @@ export const startApp = (): void => {
       warn('Could not disable the session spellchecker (#5314)', e);
     }
   });
-  appIN.on('ready', () => createMainWin());
-  appIN.on('ready', () => initBackupAdapter());
-  appIN.on('ready', () => initLocalFileSyncAdapter());
-  appIN.on('ready', () => initFullScreenBlocker(IS_DEV));
-  appIN.on('ready', () => initLauncherShortcuts(appIN, () => mainWin));
-
-  if (!isDisableTray) {
-    appIN.on('ready', createIndicator);
-  }
+  appIN.once('ready', () => {
+    createMainWin();
+    initBackupAdapter();
+    initLocalFileSyncAdapter();
+    initFullScreenBlocker(IS_DEV);
+    initLauncherShortcuts(appIN, () => mainWin);
+    if (!isDisableTray) {
+      createIndicator();
+    }
+  });
 
   appIN.on('activate', () => {
     // On OS X it's common to re-create a window in the app when the

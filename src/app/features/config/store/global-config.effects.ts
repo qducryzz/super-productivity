@@ -1,6 +1,8 @@
 import { inject, Injectable } from '@angular/core';
 import { createEffect, ofType } from '@ngrx/effects';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
+import { firstValueFrom } from 'rxjs';
+import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
 import {
   concatMap,
   distinctUntilChanged,
@@ -49,6 +51,7 @@ export class GlobalConfigEffects {
   private _dateService = inject(DateService);
   private _snackService = inject(SnackService);
   private _store = inject(Store);
+  private _dataInitStateService = inject(DataInitStateService);
   private _keyboardLayoutService = inject(KeyboardLayoutService);
   private _isElectron = inject(IS_ELECTRON_TOKEN);
   private _isMac = inject(IS_MAC_TOKEN);
@@ -100,11 +103,17 @@ export class GlobalConfigEffects {
       this._actions$.pipe(
         ofType(loadAllData),
         filter(() => this._isElectron),
-        concatMap(async (action) => {
-          const appDataComplete = action.appDataComplete;
-          const keyboardCfg: KeyboardConfig = (
-            appDataComplete.globalConfig || DEFAULT_GLOBAL_CONFIG
-          ).keyboard;
+        concatMap(async () => {
+          // loadAllData restores the snapshot before newer operations are replayed.
+          // Register the recovered configuration once initial hydration is complete.
+          await firstValueFrom(
+            this._dataInitStateService.isAllDataLoadedInitially$.pipe(filter(Boolean)),
+          );
+          const globalConfig = await firstValueFrom(
+            this._store.select(selectConfigFeatureState),
+          );
+          const keyboardCfg: KeyboardConfig = (globalConfig || DEFAULT_GLOBAL_CONFIG)
+            .keyboard;
           let layout: KeyboardLayout = new Map();
           if (this._isMac) {
             layout = await Promise.race([

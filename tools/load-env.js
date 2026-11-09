@@ -66,7 +66,7 @@ const foundKeys = Object.keys(env);
 if (foundKeys.length > 0) {
   console.log(`✅ Found ${foundKeys.length} environment variable(s)`);
 } else {
-  console.warn('⚠️  No environment variables found');
+  console.log('No optional integration environment variables configured');
 }
 
 // Create ENV object with all found keys plus required keys (undefined if not set)
