@@ -17,7 +17,7 @@ import { selectAllProjects } from '../project/store/project.selectors';
 import { getTomorrow } from '../../util/get-tomorrow';
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { BehaviorSubject, Observable, of } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { map, take } from 'rxjs/operators';
 import { WorkContextType } from '../work-context/work-context.model';
 import { WorkContextService } from '../work-context/work-context.service';
 import { selectAllTasksWithSubTasks } from '../tasks/store/task.selectors';
@@ -34,6 +34,7 @@ import {
   GROUP_OPTION_TYPE,
   GroupOption,
   NO_TAG_GROUP_ID,
+  OPTIONS,
   SORT_OPTION_TYPE,
   SORT_ORDER,
   SortOption,
@@ -46,6 +47,10 @@ import { TranslateService } from '@ngx-translate/core';
 import { T } from '../../t.const';
 import { getDateTimeFromClockString } from '../../util/get-date-time-from-clock-string';
 import { parseDbDateStr } from '../../util/parse-db-date-str';
+import { saveReviewDefinition } from '../../../../electron/shared-with-frontend/project-okr-format.mjs';
+import { Note } from '../note/note.model';
+import { selectAllNotes } from '../note/store/note.reducer';
+import { NO_KEY_RESULT_GROUP_ID } from '../project-okr/project-okr-view.util';
 
 // The filter menu filters through the shared task-criteria module; this keeps
 // the per-filter cases below as its parity test.
@@ -1974,6 +1979,7 @@ describe('TaskViewCustomizerService', () => {
                 selector: selectAllTasksWithSubTasks,
                 value: [projectATask, projectBTask],
               },
+              { selector: selectAllNotes, value: [] },
             ],
           }),
         ],
@@ -2029,6 +2035,111 @@ describe('TaskViewCustomizerService', () => {
           expect(result.groupTagIdByKey).toBeUndefined();
           done();
         });
+      });
+    });
+
+    describe('group by key result', () => {
+      const reviewNote: Note = {
+        id: 'review',
+        projectId: 'Project A',
+        content: saveReviewDefinition(null, 'Reliable core flow', [
+          {
+            krId: 'KR-1',
+            definition: { type: 'acceptance', title: 'First', acceptanceCriteria: 'A' },
+          },
+          {
+            krId: 'KR-2',
+            definition: { type: 'acceptance', title: 'Second', acceptanceCriteria: 'B' },
+          },
+        ]),
+        created: 1,
+        modified: 1,
+        isPinnedToToday: false,
+      };
+      const keyResultOption = OPTIONS.group.list.find(
+        (opt) => opt.type === GROUP_OPTION_TYPE.keyResult,
+      )!;
+      const linked = (id: string, krId: string): TaskWithSubTasks => ({
+        ...projectATask,
+        id,
+        okrRef: { noteId: reviewNote.id, krId },
+      });
+      const setNotes = (notes: Note[]): void => {
+        const store = TestBed.inject(MockStore);
+        store.overrideSelector(selectAllNotes, notes);
+        store.refreshState();
+      };
+      const firstCustomized = (
+        tasks: TaskWithSubTasks[],
+      ): Promise<CustomizedUndoneTasks> =>
+        new Promise((resolve) => {
+          const result$ = TestBed.runInInjectionContext(() =>
+            testService.customizeUndoneTasks(of(tasks)),
+          );
+          requestAnimationFrame(() => result$.pipe(take(1)).subscribe(resolve));
+        });
+
+      it('is offered only while the project has a valid review', () => {
+        const types = (): (GROUP_OPTION_TYPE | null)[] =>
+          testService.availableGroupOptions().map((opt) => opt.type);
+        expect(types()).not.toContain(GROUP_OPTION_TYPE.keyResult);
+        setNotes([reviewNote]);
+        expect(types()).toContain(GROUP_OPTION_TYPE.keyResult);
+        setNotes([reviewNote, { ...reviewNote, id: 'duplicate' }]);
+        expect(types()).not.toContain(GROUP_OPTION_TYPE.keyResult);
+      });
+
+      it('groups by key result in definition order with drop targets and the goal', async () => {
+        setNotes([reviewNote]);
+        testService.setGroup(keyResultOption);
+        const result = await firstCustomized([
+          linked('second', 'KR-2'),
+          projectATask,
+          linked('first', 'KR-1'),
+        ]);
+        expect(result.groups!.map((g) => [g.key, g.keyResultId, g.tagId])).toEqual([
+          ['KR-1', 'KR-1', null],
+          ['KR-2', 'KR-2', null],
+          [NO_KEY_RESULT_GROUP_ID, NO_KEY_RESULT_GROUP_ID, null],
+        ]);
+        expect(result.groups!.map((g) => g.tasks.map((t) => t.id))).toEqual([
+          ['first'],
+          ['second'],
+          ['project-a-task'],
+        ]);
+        expect(result.groups![0].keyResult?.definition.title).toBe('First');
+        expect(result.groups![2].keyResult).toBeUndefined();
+        // The search reveal opens collapsed groups through `grouped`.
+        expect(Object.keys(result.grouped!)).toEqual([
+          'KR-1',
+          'KR-2',
+          NO_KEY_RESULT_GROUP_ID,
+        ]);
+        expect(result.okrView?.objective).toBe('Reliable core flow');
+        expect(testService.isGroupedByKeyResult()).toBeTrue();
+      });
+
+      it('shows the plain list while the stored choice has no valid review', async () => {
+        testService.setGroup(keyResultOption);
+        const result = await firstCustomized([linked('first', 'KR-1')]);
+        expect(result.groups).toBeUndefined();
+        expect(result.list.map((t) => t.id)).toEqual(['first']);
+        expect(testService.isGroupedByKeyResult()).toBeFalse();
+        expect(testService.selectedGroup().type).toBe(GROUP_OPTION_TYPE.keyResult);
+      });
+
+      it('toggles between the plain list and key-result grouping', () => {
+        testService.toggleKeyResultGrouping();
+        expect(testService.selectedGroup().type).toBe(GROUP_OPTION_TYPE.keyResult);
+        testService.toggleKeyResultGrouping();
+        expect(testService.selectedGroup()).toEqual(DEFAULT_OPTIONS.group);
+      });
+
+      it('drops a stored key-result choice outside a project', () => {
+        const sanitize = (type: WorkContextType): GroupOption =>
+          testService['_sanitizeGroupForContext'](keyResultOption, type);
+        expect(sanitize(WorkContextType.TAG)).toEqual(DEFAULT_OPTIONS.group);
+        expect(sanitize(WorkContextType.PROJECT)).toEqual(keyResultOption);
       });
     });
   });

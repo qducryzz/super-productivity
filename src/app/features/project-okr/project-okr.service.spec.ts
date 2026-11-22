@@ -192,4 +192,85 @@ describe('ProjectOkrService', () => {
     expect(tasks.removeMultipleTasks).not.toHaveBeenCalled();
     expect(tasks.update).not.toHaveBeenCalled();
   });
+
+  it('adds a task from the key-result view only for a single review note', () => {
+    const addTask = spyOn(instance, 'addTask').and.returnValue(true);
+    expect(instance.addTaskToKeyResult('project', 'KR-1', 'New')).toBeTrue();
+    expect(addTask).toHaveBeenCalledOnceWith(note, 'KR-1', 'New');
+
+    addTask.calls.reset();
+    noteState.next([note, { ...note, id: 'second' }]);
+    expect(instance.addTaskToKeyResult('project', 'KR-1', 'New')).toBeFalse();
+    expect(addTask).not.toHaveBeenCalled();
+  });
+
+  describe('moveTaskToKeyResult', () => {
+    beforeEach(() => {
+      tasks.update.and.callFake((id, changes) =>
+        setEntities({ [id]: task(id, { okrRef: ref, ...changes }) }),
+      );
+    });
+
+    it('replaces an existing link with one task update', () => {
+      setEntities({ root: task('root', { okrRef: ref }) });
+      expect(instance.moveTaskToKeyResult('project', 'root', 'KR-2')).toBeTrue();
+      expect(tasks.update).toHaveBeenCalledOnceWith('root', {
+        okrRef: { noteId: note.id, krId: 'KR-2' },
+      });
+    });
+
+    it('unlinks with an explicit null and leaves an unlinked task alone', () => {
+      setEntities({ root: task('root', { okrRef: ref }) });
+      expect(instance.moveTaskToKeyResult('project', 'root', null)).toBeTrue();
+      expect(tasks.update).toHaveBeenCalledOnceWith('root', { okrRef: null });
+
+      tasks.update.calls.reset();
+      setEntities({ free: task('free') });
+      expect(instance.moveTaskToKeyResult('project', 'free', null)).toBeTrue();
+      expect(tasks.update).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing for the current key result, an unknown one, a subtask or another project', () => {
+      setEntities({
+        root: task('root', { okrRef: ref }),
+        child: task('child', { parentId: 'root' }),
+        foreign: task('foreign', { projectId: 'other' }),
+      });
+      expect(instance.moveTaskToKeyResult('project', 'root', 'KR-1')).toBeTrue();
+      expect(instance.moveTaskToKeyResult('project', 'root', 'KR-99')).toBeFalse();
+      expect(instance.moveTaskToKeyResult('project', 'child', 'KR-2')).toBeFalse();
+      expect(instance.moveTaskToKeyResult('project', 'foreign', 'KR-2')).toBeFalse();
+      expect(tasks.update).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing while the project has two review notes', () => {
+      noteState.next([note, { ...note, id: 'second' }]);
+      setEntities({ root: task('root', { okrRef: ref }) });
+      expect(instance.moveTaskToKeyResult('project', 'root', 'KR-2')).toBeFalse();
+      expect(tasks.update).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing without the desktop maintenance bridge', () => {
+      window.ea = {} as typeof window.ea;
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideMockStore(),
+          { provide: IS_ELECTRON_TOKEN, useValue: false },
+          { provide: NoteService, useValue: notes },
+          { provide: TaskService, useValue: tasks },
+          { provide: ProjectService, useValue: {} },
+          { provide: RecentlyDeletedService, useValue: trash },
+          { provide: GlobalConfigService, useValue: {} },
+          { provide: DateService, useValue: {} },
+        ],
+      });
+      const store = TestBed.inject(MockStore);
+      store.overrideSelector(selectTaskEntities, { root: task('root', { okrRef: ref }) });
+      store.refreshState();
+      const web = TestBed.inject(ProjectOkrService);
+      expect(web.moveTaskToKeyResult('project', 'root', 'KR-2')).toBeFalse();
+      expect(tasks.update).not.toHaveBeenCalled();
+    });
+  });
 });

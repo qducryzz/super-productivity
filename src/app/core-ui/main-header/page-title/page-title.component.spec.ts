@@ -89,6 +89,9 @@ describe('PageTitleComponent', () => {
   let isXxxs$: BehaviorSubject<{ matches: boolean }>;
   let isXs: WritableSignal<boolean>;
   let openMenuRequest$: Subject<void>;
+  let okrView: WritableSignal<{ projectId: string } | undefined>;
+  let isGroupedByKeyResult: WritableSignal<boolean>;
+  let toggleKeyResultGroupingSpy: jasmine.Spy;
   let openSpy: jasmine.Spy;
   let pluginMenuEntries: WritableSignal<PluginMenuEntryCfg[]>;
   let boards: WritableSignal<BoardCfg[]>;
@@ -139,7 +142,13 @@ describe('PageTitleComponent', () => {
     },
     {
       provide: TaskViewCustomizerService,
-      useValue: { isCustomized: () => false, openMenuRequest$ },
+      useValue: {
+        isCustomized: () => false,
+        openMenuRequest$,
+        okrView: () => okrView(),
+        isGroupedByKeyResult: () => isGroupedByKeyResult(),
+        toggleKeyResultGrouping: toggleKeyResultGroupingSpy,
+      },
     },
     {
       provide: PluginBridgeService,
@@ -193,6 +202,9 @@ describe('PageTitleComponent', () => {
     isXxxs$ = new BehaviorSubject<{ matches: boolean }>({ matches: false });
     isXs = signal(false);
     openMenuRequest$ = new Subject<void>();
+    okrView = signal<{ projectId: string } | undefined>(undefined);
+    isGroupedByKeyResult = signal(false);
+    toggleKeyResultGroupingSpy = jasmine.createSpy('toggleKeyResultGrouping');
     editBoardSpy = jasmine.createSpy('editBoard').and.returnValue(Promise.resolve());
     setViewLayoutSpy = jasmine.createSpy('setViewLayout');
     openSpy = jasmine
@@ -621,6 +633,43 @@ describe('PageTitleComponent', () => {
       typeAndId$.next({ activeId: 'p1', activeType: WorkContextType.PROJECT });
       isShared$.next(true);
       expect(buttons(await renderAt('/project/p1/tasks')).length).toBe(3);
+    });
+
+    describe('the key-result button', () => {
+      const okrButton = (host: HTMLElement): HTMLButtonElement | null =>
+        host.querySelector('.okr-view-btn');
+
+      beforeEach(() => {
+        typeAndId$.next({ activeId: 'p1', activeType: WorkContextType.PROJECT });
+      });
+
+      it('appears only on the work view of a project with goals and results', async () => {
+        expect(okrButton(await renderAt('/project/p1/tasks'))).toBeNull();
+        okrView.set({ projectId: 'p1' });
+        expect(okrButton(await renderAt('/project/p1/tasks'))).not.toBeNull();
+        expect(okrButton(await renderAt('/project/p1/notes'))).toBeNull();
+      });
+
+      it('leaves the switch to the Group by menu on phones', async () => {
+        okrView.set({ projectId: 'p1' });
+        isXs.set(true);
+        expect(okrButton(await renderAt('/project/p1/tasks'))).toBeNull();
+      });
+
+      it('shows the grouping state and toggles it', async () => {
+        okrView.set({ projectId: 'p1' });
+        const host = await renderAt('/project/p1/tasks');
+        const button = okrButton(host)!;
+        expect(button.getAttribute('aria-pressed')).toBe('false');
+        expect(button.getAttribute('aria-label')).toBe(T.F.NOTE.OKR.SHOW_BY_KEY_RESULT);
+        button.click();
+        expect(toggleKeyResultGroupingSpy).toHaveBeenCalledTimes(1);
+
+        isGroupedByKeyResult.set(true);
+        const pressed = okrButton(await renderAt('/project/p1/tasks'))!;
+        expect(pressed.getAttribute('aria-pressed')).toBe('true');
+        expect(pressed.classList).toContain('isCustomized');
+      });
     });
 
     it('renders no actions on a special section', async () => {

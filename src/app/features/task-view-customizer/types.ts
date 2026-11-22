@@ -36,6 +36,8 @@ export enum GROUP_OPTION_TYPE {
   project = 'project',
   scheduledDate = 'scheduledDate',
   deadline = 'deadline',
+  /** Only in a project with one goals-and-results note; see `project-okr-view.util.ts`. */
+  keyResult = 'keyResult',
 }
 
 // === FILTER ===
@@ -171,6 +173,10 @@ const groupOptions: GroupOption[] = [
   {
     type: GROUP_OPTION_TYPE.deadline,
     label: T.F.TASK_VIEW.CUSTOMIZER.GROUP_DEADLINE,
+  },
+  {
+    type: GROUP_OPTION_TYPE.keyResult,
+    label: T.F.TASK_VIEW.CUSTOMIZER.GROUP_KEY_RESULT,
   },
 ];
 

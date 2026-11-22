@@ -258,6 +258,113 @@ async function run() {
       dialog.getByRole('button', { name: 'Pause automatic maintenance' }),
     ).toBeVisible();
 
+    // The project's own task list grouped by key result: adding under a key
+    // result and dragging across groups write only the tasks' links.
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    const readNote = () =>
+      page.evaluate(async (id) => {
+        const response = await window.__e2eTestHelpers.requestNote({
+          path: `/notes/${id}`,
+          query: {},
+          requestId: 'desktop-key-result-view',
+          method: 'GET',
+        });
+        return response.body.data.content;
+      }, approved.noteId);
+    const linkOf = (title) =>
+      page.evaluate((taskTitle) => {
+        let ref;
+        window.__e2eTestHelpers.store
+          .subscribe(({ tasks }) => {
+            ref = Object.values(tasks.entities).find(
+              (item) => item.title === taskTitle,
+            )?.okrRef;
+          })
+          .unsubscribe();
+        return ref ?? null;
+      }, title);
+    const krGroup = (title) =>
+      page.locator('collapsible.task-section').filter({
+        has: page.locator('.collapsible-title', { hasText: title }),
+      });
+    const taskIn = (group, title) => group.locator('task').filter({ hasText: title });
+    const viewToggle = page.locator('.okr-view-btn');
+    const reviewBeforeView = await readNote();
+    await viewToggle.click();
+    await expect(viewToggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('project-okr-view-header')).toContainText(
+      'A safer offline workflow',
+    );
+    const successGroup = krGroup('Improve success rate');
+    const restoreGroup = krGroup('Backup restored');
+    await expect(successGroup).toContainText('76 %');
+    const addTo = async (group, title) => {
+      const field = group.getByLabel('Add task to this key result');
+      await field.fill(title);
+      await field.press('Enter');
+      await expect(field).toHaveValue('');
+      await expect(taskIn(group, title)).toBeVisible();
+    };
+    await addTo(successGroup, 'Profile offline sync');
+    await addTo(restoreGroup, 'Verify the restore drill');
+    const successRef = await linkOf('Profile offline sync');
+    const restoreRef = await linkOf('Verify the restore drill');
+    assert.equal(successRef.noteId, approved.noteId);
+    assert.equal(restoreRef.noteId, approved.noteId);
+    assert.notEqual(restoreRef.krId, successRef.krId);
+
+    // A CDK drag needs real pointer moves; Playwright's dragTo is too fast.
+    // New rows animate in, so measure only once a box stops moving.
+    const settledBox = async (locator) => {
+      let previous;
+      await expect
+        .poll(
+          async () => {
+            const box = await locator.boundingBox();
+            const isSame =
+              !!previous && !!box && JSON.stringify(box) === JSON.stringify(previous);
+            previous = box;
+            return isSame;
+          },
+          { intervals: [150] },
+        )
+        .toBe(true);
+      return previous;
+    };
+    const grip = await settledBox(
+      taskIn(restoreGroup, 'Verify the restore drill').locator('done-toggle').first(),
+    );
+    const target = await settledBox(successGroup.locator('task-list').first());
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 + 8, {
+      steps: 3,
+    });
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, {
+      steps: 15,
+    });
+    await page.mouse.up();
+    // CDK moves the row in the DOM before the async drop handler writes, so
+    // wait for the store rather than trusting the rows.
+    await expect.poll(() => linkOf('Verify the restore drill')).toEqual(successRef);
+    await expect(taskIn(successGroup, 'Verify the restore drill')).toBeVisible();
+    await expect(taskIn(restoreGroup, 'Verify the restore drill')).toHaveCount(0);
+    assert.equal(await readNote(), reviewBeforeView);
+    if (process.env.SP_OKR_E2E_CAPTURE === '1') {
+      const screenshots = path.join(tmp, 'okr-acceptance');
+      await mkdir(screenshots, { recursive: true });
+      await page.screenshot({
+        animations: 'disabled',
+        path: path.join(screenshots, 'desktop-key-result-view.png'),
+      });
+    }
+    await viewToggle.click();
+    await expect(viewToggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('project-okr-view-header')).toHaveCount(0);
+
+    await page.locator('.project-settings-btn').click();
+    await page.getByRole('menuitem', { name: 'Goals and results' }).click();
+    await numeric.getByText('Evidence and tasks').click();
     await numeric.getByRole('button', { name: 'Link task' }).click();
     await numeric.getByLabel('New task title').fill('Run a new offline check');
     await numeric.getByRole('button', { name: 'Create linked task' }).click();

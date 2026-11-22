@@ -113,6 +113,26 @@ import { LayoutService } from '../../layout/layout.service';
               <mat-icon svgIcon="plainspace"></mat-icon>
             </button>
           }
+          <!-- Same state as Group by → Key Result; only for a project with a
+               goals-and-results note. Phones use the menu, as with List/Board. -->
+          @if (isWorkViewPage() && !isXs() && taskViewCustomizerService.okrView()) {
+            <button
+              class="okr-view-btn"
+              [class.isCustomized]="taskViewCustomizerService.isGroupedByKeyResult()"
+              (click)="taskViewCustomizerService.toggleKeyResultGrouping()"
+              [attr.aria-pressed]="taskViewCustomizerService.isGroupedByKeyResult()"
+              [attr.aria-label]="T.F.NOTE.OKR.SHOW_BY_KEY_RESULT | translate"
+              [matTooltip]="
+                (taskViewCustomizerService.isGroupedByKeyResult()
+                  ? T.F.NOTE.OKR.SHOW_AS_LIST
+                  : T.F.NOTE.OKR.SHOW_BY_KEY_RESULT
+                ) | translate
+              "
+              mat-icon-button
+            >
+              <mat-icon>account_tree</mat-icon>
+            </button>
+          }
           <button
             [matMenuTriggerFor]="workContextMenu.menu()"
             [matTooltip]="T.MH.PROJECT_MENU | translate"
@@ -377,7 +397,8 @@ import { LayoutService } from '../../layout/layout.service';
         /*}*/
       }
 
-      .task-filter-btn {
+      .task-filter-btn,
+      .okr-view-btn {
         position: relative;
         color: var(--text-color-muted);
         transition: all var(--transition-duration-m) ease;
@@ -406,10 +427,13 @@ import { LayoutService } from '../../layout/layout.service';
 
       :host-context(.wrapper:hover) .project-settings-btn,
       :host-context(.wrapper:hover) .task-filter-btn:not(.isCustomized),
+      :host-context(.wrapper:hover) .okr-view-btn:not(.isCustomized),
       :host-context(.wrapper:focus-within) .project-settings-btn,
       :host-context(.wrapper:focus-within) .task-filter-btn:not(.isCustomized),
+      :host-context(.wrapper:focus-within) .okr-view-btn:not(.isCustomized),
       .page-title-actions:is(:hover, :focus-within) .project-settings-btn,
-      .page-title-actions:is(:hover, :focus-within) .task-filter-btn:not(.isCustomized) {
+      .page-title-actions:is(:hover, :focus-within) .task-filter-btn:not(.isCustomized),
+      .page-title-actions:is(:hover, :focus-within) .okr-view-btn:not(.isCustomized) {
         color: var(--text-color);
       }
 

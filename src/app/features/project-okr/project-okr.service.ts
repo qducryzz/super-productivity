@@ -23,6 +23,7 @@ import { Task, TaskOkrRef } from '../tasks/task.model';
 import { TaskService } from '../tasks/task.service';
 import { getDeadlineAutoPlanFields } from '../tasks/util/get-deadline-auto-plan-fields';
 import { WorkContextType } from '../work-context/work-context.model';
+import { isReviewNote } from './project-okr-view.util';
 
 export interface KrDeleteScope {
   roots: readonly string[];
@@ -46,7 +47,7 @@ export class ProjectOkrService {
 
   reviewNotes(projectId: string): Note[] {
     return this._allNotes().filter(
-      (note) => note.projectId === projectId && /^<!-- sp-okr:v/m.test(note.content),
+      (note) => note.projectId === projectId && isReviewNote(note),
     );
   }
 
@@ -165,6 +166,31 @@ export class ProjectOkrService {
     return this._taskEntities()[taskId]?.okrRef === null;
   }
 
+  /**
+   * Drop target of the task list's key-result view: links a top-level task of
+   * the project to `krId`, replacing any current link, or unlinks it (`null`).
+   * The drop names its target, so unlike `linkTask` an existing link does not
+   * block it. One TASK update at most; returns whether the link now matches.
+   */
+  moveTaskToKeyResult(projectId: string, taskId: string, krId: string | null): boolean {
+    const notes = this.reviewNotes(projectId);
+    if (notes.length !== 1) return false;
+    const note = notes[0];
+    const task = this._eligibleTask(note, taskId);
+    const review = this._currentReview(note);
+    if (!task || !review || (krId !== null && !review.progressSections.has(krId))) {
+      return false;
+    }
+    if (krId === null) {
+      if (!task.okrRef) return true;
+      this._tasks.update(taskId, { okrRef: null });
+      return this._taskEntities()[taskId]?.okrRef === null;
+    }
+    if (this._matches(task, note.id, krId)) return true;
+    this._tasks.update(taskId, { okrRef: { noteId: note.id, krId } });
+    return this._matches(this._taskEntities()[taskId], note.id, krId);
+  }
+
   addTask(note: Note, krId: string, rawTitle: string): boolean {
     const title = rawTitle.trim();
     if (
@@ -198,6 +224,12 @@ export class ProjectOkrService {
       }),
     );
     return !!this._taskEntities()[task.id];
+  }
+
+  /** `addTask` for the project's single review note, from the task list's key-result view. */
+  addTaskToKeyResult(projectId: string, krId: string, rawTitle: string): boolean {
+    const notes = this.reviewNotes(projectId);
+    return notes.length === 1 && this.addTask(notes[0], krId, rawTitle);
   }
 
   toggleTaskDone(note: Note, krId: string, taskId: string): boolean {

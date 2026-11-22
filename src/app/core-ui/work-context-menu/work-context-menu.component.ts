@@ -48,6 +48,7 @@ import { firstValueFrom, Observable, of } from 'rxjs';
 import { AsyncPipe } from '@angular/common';
 import { DateService } from '../../core/date/date.service';
 import { openWorkContextSettingsDialog } from '../../features/work-context/dialog-work-context-settings/open-work-context-settings-dialog';
+import { openProjectOkrDialog } from '../../features/project-okr/open-project-okr-dialog';
 import { Log } from '../../core/log';
 import { PlainspaceShareService } from '../../features/issue/providers/plainspace/plainspace-share.service';
 import { selectIsProjectSharedOnPlainspace } from '../../features/issue/store/issue-provider.selectors';
@@ -422,14 +423,7 @@ export class WorkContextMenuComponent implements OnInit, OnChanges {
   async openProjectOkr(): Promise<void> {
     const project = this._projectService.list().find(({ id }) => id === this.contextId);
     if (!project) return;
-    const { ProjectOkrDialogComponent } =
-      await import('../../features/project-okr/project-okr-dialog.component');
-    this._matDialog.open(ProjectOkrDialogComponent, {
-      data: { projectId: project.id, title: project.title },
-      width: '44rem',
-      maxWidth: 'calc(100vw - 2rem)',
-      restoreFocus: true,
-    });
+    await openProjectOkrDialog(this._matDialog, project);
   }
 
   addSection(): void {

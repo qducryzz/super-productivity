@@ -63,6 +63,8 @@ import { canDropTaskIntoSubTaskList } from '../util/can-convert-task-to-sub-task
 import { TODAY_TAG } from '../../tag/tag.const';
 import { TaskMultiSelectService } from '../task-multi-select.service';
 import { VIEW_TASK_LIST } from '../view-task-list.token';
+import { ProjectOkrService } from '../../project-okr/project-okr.service';
+import { NO_KEY_RESULT_GROUP_ID } from '../../project-okr/project-okr-view.util';
 
 export type TaskListId = 'PARENT' | 'SUB';
 export type ListModelId = DropListModelSource | string;
@@ -101,6 +103,9 @@ export interface DropModelDataForList {
   // `undefined` everywhere else (multi-drag `canDrop` relies on that split). A
   // drop across two different tag ids reassigns tags.
   groupTagId?: string | null;
+  // Set only for lists inside the key-result view: the group's key result id
+  // or NO_KEY_RESULT_GROUP_ID. A drop across two of them relinks the task.
+  groupKeyResultId?: string;
 }
 
 @Component({
@@ -128,6 +133,7 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
   private _sectionService = inject(SectionService);
   private _issueService = inject(IssueService);
   private _taskViewCustomizerService = inject(TaskViewCustomizerService);
+  private _projectOkrService = inject(ProjectOkrService);
   private _scheduleExternalDragService = inject(ScheduleExternalDragService);
   private _dateService = inject(DateService);
   private _ngZone = inject(NgZone);
@@ -159,6 +165,9 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
   // group or a no-single-tag bucket ('Unknown tag' / a title shared by multiple
   // tags). A real id enables drag-to-retag across groups.
   groupTagId = input<string | null | undefined>(undefined);
+  // Key result of the group this list renders in the key-result view, or
+  // NO_KEY_RESULT_GROUP_ID; `undefined` everywhere else.
+  groupKeyResultId = input<string | undefined>(undefined);
 
   noTasksMsg = input<string | undefined>(undefined);
   isBacklog = input(false);
@@ -171,6 +180,7 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
       listModelId: this.listModelId(),
       filteredTasks: this.filteredTasks(),
       groupTagId: this.groupTagId(),
+      groupKeyResultId: this.groupKeyResultId(),
     };
   });
 
@@ -527,6 +537,29 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
         targetTagGroup,
         draggedTask as TaskWithSubTasks,
       );
+      return;
+    }
+
+    // Key-result view: dropping a task into another key result's group relinks
+    // it, into "No key result" unlinks it. Same v1 limits as retagging above.
+    // Writes need the designated desktop (ProjectOkrService.canManage); where it
+    // refuses, the drop changes nothing and the task stays in its group.
+    const srcKeyResult = srcListData.groupKeyResultId;
+    const targetKeyResult = targetListData.groupKeyResultId;
+    if (
+      targetKeyResult !== undefined &&
+      srcKeyResult !== undefined &&
+      targetKeyResult !== srcKeyResult
+    ) {
+      const projectId = this._workContextService.activeWorkContextId;
+      this.dropListService.blockAniTrigger$.next();
+      if (projectId) {
+        this._projectOkrService.moveTaskToKeyResult(
+          projectId,
+          draggedTask.id,
+          targetKeyResult === NO_KEY_RESULT_GROUP_ID ? null : targetKeyResult,
+        );
+      }
       return;
     }
 

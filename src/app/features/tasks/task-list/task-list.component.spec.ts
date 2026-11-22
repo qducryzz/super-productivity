@@ -8,6 +8,8 @@ import { WorkContextService } from '../../work-context/work-context.service';
 import { IssueService } from '../../issue/issue.service';
 import { TaskViewCustomizerService } from '../../task-view-customizer/task-view-customizer.service';
 import { NO_TAG_GROUP_ID } from '../../task-view-customizer/types';
+import { ProjectOkrService } from '../../project-okr/project-okr.service';
+import { NO_KEY_RESULT_GROUP_ID } from '../../project-okr/project-okr-view.util';
 import { ScheduleExternalDragService } from '../../schedule/schedule-week/schedule-external-drag.service';
 import { DropListService } from '../../../core-ui/drop-list/drop-list.service';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -117,6 +119,10 @@ describe('TaskListComponent', () => {
         },
         { provide: IssueService, useValue: {} },
         { provide: TaskViewCustomizerService, useValue: { setSort: () => {} } },
+        {
+          provide: ProjectOkrService,
+          useValue: { moveTaskToKeyResult: jasmine.createSpy('moveTaskToKeyResult') },
+        },
         {
           provide: ScheduleExternalDragService,
           useValue: {
@@ -1409,6 +1415,78 @@ describe('TaskListComponent', () => {
 
       expect(taskService.updateTags).not.toHaveBeenCalled();
       expectReorderDispatched();
+    });
+  });
+
+  // Key-result view: a task dropped into another key result's group is
+  // relinked (or unlinked in "No key result") instead of being reordered.
+  describe('drop() key-result relink', () => {
+    type KeyResultListData = {
+      listId: 'PARENT';
+      listModelId: string;
+      filteredTasks: { id: string }[];
+      groupTagId: null;
+      groupKeyResultId?: string;
+    };
+    const keyResultGroup = (
+      groupKeyResultId: string | undefined,
+      filteredTasks: { id: string }[] = [],
+    ): KeyResultListData => ({
+      listId: 'PARENT',
+      listModelId: 'UNDONE',
+      filteredTasks,
+      groupTagId: null,
+      groupKeyResultId,
+    });
+    const dropEvent = (
+      previous: KeyResultListData,
+      target: KeyResultListData,
+    ): Parameters<TaskListComponent['drop']>[0] =>
+      ({
+        previousContainer: { data: previous },
+        container: { data: target },
+        item: { data: { id: 't1', parentId: null, tagIds: [] } },
+        previousIndex: 0,
+        currentIndex: 0,
+      }) as unknown as Parameters<TaskListComponent['drop']>[0];
+    let moveTaskToKeyResult: jasmine.Spy;
+
+    beforeEach(() => {
+      moveTaskToKeyResult = (
+        TestBed.inject(ProjectOkrService) as unknown as {
+          moveTaskToKeyResult: jasmine.Spy;
+        }
+      ).moveTaskToKeyResult;
+      moveTaskToKeyResult.calls.reset();
+      (store.dispatch as jasmine.Spy).calls.reset();
+    });
+
+    it('relinks the task to the target key result without reordering', async () => {
+      await component.drop(
+        dropEvent(keyResultGroup('KR-1'), keyResultGroup('KR-2', [{ id: 'other' }])),
+      );
+      expect(moveTaskToKeyResult).toHaveBeenCalledOnceWith('test-context', 't1', 'KR-2');
+      expect(store.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('unlinks the task when dropped into "No key result"', async () => {
+      await component.drop(
+        dropEvent(keyResultGroup('KR-1'), keyResultGroup(NO_KEY_RESULT_GROUP_ID)),
+      );
+      expect(moveTaskToKeyResult).toHaveBeenCalledOnceWith('test-context', 't1', null);
+    });
+
+    it('reorders within one key result group', async () => {
+      await component.drop(
+        dropEvent(keyResultGroup('KR-1'), keyResultGroup('KR-1', [{ id: 'other' }])),
+      );
+      expect(moveTaskToKeyResult).not.toHaveBeenCalled();
+      expect(store.dispatch).toHaveBeenCalled();
+    });
+
+    it('does not relink a list from outside the key-result view', async () => {
+      await component.drop(dropEvent(keyResultGroup(undefined), keyResultGroup('KR-2')));
+      expect(moveTaskToKeyResult).not.toHaveBeenCalled();
     });
   });
 });
