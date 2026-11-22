@@ -18,6 +18,11 @@
   @defer (prefetch on idle) {
     <schedule-day-panel [@slideInFromRight]></schedule-day-panel>
   }
+} @else if (panelContent() === 'OKR') {
+  <!-- Opened from the key-result view; like the task panel, it must not wait for idle. -->
+  @defer (on immediate; prefetch on idle) {
+    <project-okr-panel [@slideInFromRight]></project-okr-panel>
+  }
 } @else {
   @if (selectedTaskWithDelayForNone(); as task) {
     <!-- Render `on immediate`, not `on idle`: the task panel is the default and

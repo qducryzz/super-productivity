@@ -84,6 +84,8 @@ import { ProjectOkrResultSummaryComponent } from '../project-okr/project-okr-res
 import { ProjectOkrResultDetailComponent } from '../project-okr/project-okr-result-detail.component';
 import { ProjectOkrViewHeaderComponent } from '../project-okr/project-okr-view-header.component';
 import { ProjectOkrAddTaskComponent } from '../project-okr/project-okr-add-task.component';
+import { ProjectOkrAddBarComponent } from '../project-okr/project-okr-add-bar.component';
+import { ProjectOkrGroupTitleComponent } from '../project-okr/project-okr-group-title.component';
 import { ScheduleCalendarMapEntry } from '../schedule/schedule.model';
 import { getLaterTodayCalendarEvents } from './get-later-today-calendar-events';
 import {
@@ -163,6 +165,8 @@ const INITIAL_CUSTOMIZED_UNDONE_TASKS: CustomizedUndoneTasks = { list: [] };
     ProjectOkrResultDetailComponent,
     ProjectOkrViewHeaderComponent,
     ProjectOkrAddTaskComponent,
+    ProjectOkrAddBarComponent,
+    ProjectOkrGroupTitleComponent,
   ],
 })
 export class WorkViewComponent implements OnInit, OnDestroy {

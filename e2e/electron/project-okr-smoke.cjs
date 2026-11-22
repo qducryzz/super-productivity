@@ -283,9 +283,10 @@ async function run() {
           .unsubscribe();
         return ref ?? null;
       }, title);
+    // A key result's title is projected into the header (it renames in place).
     const krGroup = (title) =>
       page.locator('collapsible.task-section').filter({
-        has: page.locator('.collapsible-title', { hasText: title }),
+        has: page.locator('.collapsible-header', { hasText: title }),
       });
     const taskIn = (group, title) => group.locator('task').filter({ hasText: title });
     const viewToggle = page.locator('.okr-view-btn');
@@ -358,6 +359,76 @@ async function run() {
         path: path.join(screenshots, 'desktop-key-result-view.png'),
       });
     }
+
+    // Editing like tasks, on a throwaway key result: add from the bar, finish
+    // the draft in the detail panel, rename in the list, edit the target,
+    // record a result, remove it. Each confirmed field is one note save.
+    const panel = page.locator('project-okr-panel');
+    const addBar = page.locator('project-okr-add-bar input');
+    await addBar.fill('Ship docs from 2 to 5 pages');
+    await expect(page.locator('project-okr-add-bar')).toContainText('Numeric');
+    await addBar.press('Enter');
+    await expect(panel).toContainText('Draft');
+    const measurement = panel.getByLabel('How this is measured');
+    await expect(measurement).toBeFocused();
+    const beforeDraftSave = await readNote();
+    await measurement.fill('Pages reviewed in the guide');
+    assert.equal(await readNote(), beforeDraftSave, 'a draft is not saved early');
+    await panel.getByRole('button', { name: 'Save', exact: true }).click();
+    const docsGroup = krGroup('Ship docs');
+    await expect(docsGroup).toBeVisible();
+    await expect.poll(readNote).toContain('Pages reviewed in the guide');
+
+    await docsGroup.locator('project-okr-group-title task-title').click();
+    // While editing, the title is a textarea's value, not header text, so the
+    // group can no longer be found by its title; only one title edits at once.
+    const titleField = page.locator('project-okr-group-title textarea');
+    await titleField.fill('Ship the guide');
+    await titleField.press('Enter');
+    await expect.poll(readNote).toContain('Ship the guide');
+    const guideGroup = krGroup('Ship the guide');
+
+    await guideGroup.locator('project-okr-result-summary .open-btn').click();
+    await expect(panel.locator('task-title')).toContainText('Ship the guide');
+    await panel.locator('task-detail-item').filter({ hasText: 'Target' }).click();
+    await panel.getByLabel('Target', { exact: true }).fill('6');
+    await panel.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(panel).toContainText('≥ 6 pages');
+    await expect.poll(readNote).toContain('目标值：6');
+
+    await panel.locator('task-detail-item').filter({ hasText: 'Current result' }).click();
+    await panel.getByLabel(/Current result/).fill('3');
+    await panel.getByLabel('Evidence name').fill('Guide review');
+    await panel.getByLabel('Evidence reference').fill('doc:guide-1');
+    await panel.getByLabel('Explanation').fill('Counted reviewed pages.');
+    await panel.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(panel).toContainText('3 pages');
+    await expect(panel).toContainText('Automatic maintenance is paused');
+
+    await panel.locator('.more-btn').click();
+    await page.getByRole('menuitem', { name: 'Remove key result' }).click();
+    await page
+      .locator('dialog-confirm')
+      .getByRole('button', { name: 'Remove key result' })
+      .click();
+    await expect(guideGroup).toHaveCount(0);
+    await expect.poll(readNote).not.toContain('Ship the guide');
+    if (process.env.SP_OKR_E2E_CAPTURE === '1') {
+      await successGroup.locator('project-okr-result-summary .open-btn').click();
+      await page.screenshot({
+        animations: 'disabled',
+        path: path.join(tmp, 'okr-acceptance', 'desktop-key-result-panel.png'),
+      });
+    }
+    // In this narrow window an open right panel leaves the title bar no room
+    // for its buttons; close it as the panel's close or a task selection would.
+    await page.evaluate(() =>
+      window.__e2eTestHelpers.store.dispatch({
+        type: '[Layout] Hide Non-Task Side Panel',
+      }),
+    );
+    await expect(panel).toHaveCount(0);
+
     await viewToggle.click();
     await expect(viewToggle).toHaveAttribute('aria-pressed', 'false');
     await expect(page.locator('project-okr-view-header')).toHaveCount(0);
@@ -391,6 +462,10 @@ async function run() {
       await numeric.getByText('Evidence and tasks').click();
     }
     await numeric.getByRole('button', { name: 'Remove key result' }).click();
+    // The delete prompt replaces the task rows (and their checkboxes) a frame later.
+    await expect(
+      dialog.getByText('Remove this key result and its recorded evidence?'),
+    ).toBeVisible();
     await expect(dialog.getByRole('checkbox')).not.toBeChecked();
     await dialog.getByRole('button', { name: 'Remove key result' }).click();
     await expect(dialog.getByText('Inactive task links')).toBeVisible();
@@ -402,6 +477,9 @@ async function run() {
     await acceptance.getByLabel('New task title').fill('An expendable task');
     await acceptance.getByRole('button', { name: 'Create linked task' }).click();
     await acceptance.getByRole('button', { name: 'Remove key result' }).click();
+    await expect(
+      dialog.getByText('Remove this key result and its recorded evidence?'),
+    ).toBeVisible();
     await dialog.getByRole('checkbox').check();
     await dialog.getByRole('button', { name: 'Remove key result' }).click();
     const deleteTasks = page.locator('dialog-confirm');
@@ -428,6 +506,9 @@ async function run() {
     await protectedKr.getByLabel('New task title').fill('Family under review');
     await protectedKr.getByRole('button', { name: 'Create linked task' }).click();
     await protectedKr.getByRole('button', { name: 'Remove key result' }).click();
+    await expect(
+      dialog.getByText('Remove this key result and its recorded evidence?'),
+    ).toBeVisible();
     await dialog.getByRole('checkbox').check();
     await dialog.getByRole('button', { name: 'Remove key result' }).click();
     await expect(deleteTasks.getByText('Family under review')).toBeVisible();

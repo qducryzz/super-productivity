@@ -86,8 +86,9 @@ export interface KeyResultTaskGroup<T> {
  * review's definition order. Every key result gets a group, empty ones
  * included, so each is a drop target. Tasks without a link, or whose link
  * names another note or a key result that no longer exists, go to a trailing
- * "No key result" group, present only when it has tasks. Input order is kept
- * inside each group, so the customizer's sort still applies.
+ * "No key result" group. That group is always present too: dragging a task
+ * into it unlinks the task. Input order is kept inside each group, so the
+ * customizer's sort still applies.
  */
 export const groupTasksByKeyResult = <T extends Pick<TaskCopy, 'okrRef'>>(
   tasks: readonly T[],
@@ -104,9 +105,7 @@ export const groupTasksByKeyResult = <T extends Pick<TaskCopy, 'okrRef'>>(
     if (group) group.tasks.push(task);
     else unlinked.push(task);
   }
-  return unlinked.length
-    ? [...groups, { key: NO_KEY_RESULT_GROUP_ID, tasks: unlinked }]
-    : groups;
+  return [...groups, { key: NO_KEY_RESULT_GROUP_ID, tasks: unlinked }];
 };
 
 /**

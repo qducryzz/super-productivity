@@ -6,25 +6,23 @@ import {
   input,
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { MatTooltip } from '@angular/material/tooltip';
+
 import { TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../t.const';
-import { ProjectService } from '../project/project.service';
-import { openProjectOkrDialog } from './open-project-okr-dialog';
+import { ProjectOkrPanelService } from './project-okr-panel.service';
 import { ProjectOkrService } from './project-okr.service';
 import { isKeyResultMet, type ProjectOkrView } from './project-okr-view.util';
 
 /**
  * The goal above the task list's key-result groups. The met count is a count
- * of key results, not a score; the button opens the Goals and results dialog,
- * which stays the only editor.
+ * of key results, not a score. The button opens the goal in the detail panel,
+ * read-only where note edits are not allowed.
  */
 @Component({
   selector: 'project-okr-view-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButton, MatIcon, MatTooltip, TranslatePipe],
+  imports: [MatButton, MatIcon, TranslatePipe],
   template: `
     <mat-icon class="goal-icon">flag</mat-icon>
     <div class="goal">
@@ -40,10 +38,9 @@ import { isKeyResultMet, type ProjectOkrView } from './project-okr-view.util';
     <button
       mat-button
       type="button"
-      [matTooltip]="T.F.NOTE.OKR.TITLE | translate"
-      (click)="openDialog()"
+      (click)="openGoal()"
     >
-      {{ (canManage ? T.G.EDIT : T.F.NOTE.OKR.DETAILS) | translate }}
+      {{ (canManage ? T.G.EDIT : T.F.NOTE.OKR.OPEN_DETAILS) | translate }}
     </button>
   `,
   styles: `
@@ -86,8 +83,7 @@ import { isKeyResultMet, type ProjectOkrView } from './project-okr-view.util';
   `,
 })
 export class ProjectOkrViewHeaderComponent {
-  private readonly _matDialog = inject(MatDialog);
-  private readonly _projectService = inject(ProjectService);
+  private readonly _panel = inject(ProjectOkrPanelService);
   readonly canManage = inject(ProjectOkrService).canManage;
 
   readonly view = input.required<ProjectOkrView>();
@@ -97,8 +93,7 @@ export class ProjectOkrViewHeaderComponent {
   );
   readonly T = T;
 
-  async openDialog(): Promise<void> {
-    const project = this._projectService.list().find(({ id }) => id === this.projectId());
-    if (project) await openProjectOkrDialog(this._matDialog, project);
+  openGoal(): void {
+    this._panel.open({ kind: 'goal', projectId: this.projectId() });
   }
 }

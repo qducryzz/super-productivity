@@ -171,7 +171,7 @@
                     group.keyResultId === undefined
                       ? (group.key | scheduledDateGroup: todayStr())
                       : group.keyResult
-                        ? group.keyResult.definition.title
+                        ? ''
                         : (T.F.TASK_VIEW.CUSTOMIZER.GROUP_NO_KEY_RESULT | translate)
                   "
                   [isIconBefore]="true"
@@ -181,10 +181,20 @@
                   (isExpandedChange)="customizerService.toggleGroupExpansion(group.key)"
                   [isGroup]="true"
                 >
-                  @if (group.keyResult; as keyResult) {
+                  <!-- A key result's title renames in place, so it is projected
+                       instead of passed as the collapsible's plain title. -->
+                  @if (okrView && group.keyResult) {
+                    <project-okr-group-title
+                      before-title
+                      [keyResult]="group.keyResult"
+                      [projectId]="okrView.projectId"
+                    ></project-okr-group-title>
+                  }
+                  @if (okrView && group.keyResult) {
                     <project-okr-result-summary
                       actions
-                      [keyResult]="keyResult"
+                      [keyResult]="group.keyResult"
+                      [projectId]="okrView.projectId"
                     ></project-okr-result-summary>
                   }
                   @if (group.keyResult; as keyResult) {
@@ -206,6 +216,11 @@
                     ></project-okr-add-task>
                   }
                 </collapsible>
+              }
+              @if (okrView) {
+                <project-okr-add-bar
+                  [projectId]="okrView.projectId"
+                ></project-okr-add-bar>
               }
             } @else if (sections().length && !customizerService.isCustomized()) {
               @let bySection = undoneTasksBySection();

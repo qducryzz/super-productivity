@@ -250,7 +250,8 @@ describe('ProjectOkrService', () => {
       expect(tasks.update).not.toHaveBeenCalled();
     });
 
-    it('writes nothing without the desktop maintenance bridge', () => {
+    // Relinking writes only the task, so it does not need the designated desktop.
+    it('relinks on the web, without the desktop maintenance bridge', () => {
       window.ea = {} as typeof window.ea;
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
@@ -269,8 +270,15 @@ describe('ProjectOkrService', () => {
       store.overrideSelector(selectTaskEntities, { root: task('root', { okrRef: ref }) });
       store.refreshState();
       const web = TestBed.inject(ProjectOkrService);
-      expect(web.moveTaskToKeyResult('project', 'root', 'KR-2')).toBeFalse();
-      expect(tasks.update).not.toHaveBeenCalled();
+      expect(web.canManage).toBeFalse();
+      tasks.update.and.callFake((id, changes) => {
+        store.overrideSelector(selectTaskEntities, { [id]: task(id, changes) });
+        store.refreshState();
+      });
+      expect(web.moveTaskToKeyResult('project', 'root', 'KR-2')).toBeTrue();
+      expect(tasks.update).toHaveBeenCalledOnceWith('root', {
+        okrRef: { noteId: note.id, krId: 'KR-2' },
+      });
     });
   });
 });

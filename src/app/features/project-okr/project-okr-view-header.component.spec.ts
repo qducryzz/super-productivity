@@ -1,12 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { MatDialog } from '@angular/material/dialog';
 import { TranslateModule } from '@ngx-translate/core';
 import {
   parseReview,
   saveManualProgress,
   saveReviewDefinition,
 } from '../../../../electron/shared-with-frontend/project-okr-format.mjs';
-import { ProjectService } from '../project/project.service';
+import { ProjectOkrPanelService } from './project-okr-panel.service';
 import { ProjectOkrService } from './project-okr.service';
 import { ProjectOkrViewHeaderComponent } from './project-okr-view-header.component';
 import { type ProjectOkrView } from './project-okr-view.util';
@@ -40,7 +39,7 @@ describe('ProjectOkrViewHeaderComponent', () => {
     objective: 'Reliable core flow',
     keyResults: parseReview(content, { allowDraft: true }).keyResults,
   };
-  let dialogOpen: jasmine.Spy;
+  let panelOpen: jasmine.Spy;
 
   const render = (): {
     host: HTMLElement;
@@ -49,11 +48,7 @@ describe('ProjectOkrViewHeaderComponent', () => {
     TestBed.configureTestingModule({
       imports: [ProjectOkrViewHeaderComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: MatDialog, useValue: { open: dialogOpen } },
-        {
-          provide: ProjectService,
-          useValue: { list: () => [{ id: 'project', title: 'Core flow' }] },
-        },
+        { provide: ProjectOkrPanelService, useValue: { open: panelOpen } },
         { provide: ProjectOkrService, useValue: { canManage: true } },
       ],
     });
@@ -65,7 +60,7 @@ describe('ProjectOkrViewHeaderComponent', () => {
   };
 
   beforeEach(() => {
-    dialogOpen = jasmine.createSpy('open');
+    panelOpen = jasmine.createSpy('open');
   });
 
   it('shows the goal and counts only verified, met key results', () => {
@@ -74,11 +69,8 @@ describe('ProjectOkrViewHeaderComponent', () => {
     expect(component.metCount()).toBe(1);
   });
 
-  it('opens the goals and results dialog for the project', async () => {
-    await render().component.openDialog();
-    expect(dialogOpen).toHaveBeenCalledOnceWith(
-      jasmine.anything(),
-      jasmine.objectContaining({ data: { projectId: 'project', title: 'Core flow' } }),
-    );
+  it('opens the goal in the detail panel', () => {
+    render().host.querySelector('button')!.click();
+    expect(panelOpen).toHaveBeenCalledOnceWith({ kind: 'goal', projectId: 'project' });
   });
 });

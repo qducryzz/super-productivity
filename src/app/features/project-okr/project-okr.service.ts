@@ -171,12 +171,20 @@ export class ProjectOkrService {
    * the project to `krId`, replacing any current link, or unlinks it (`null`).
    * The drop names its target, so unlike `linkTask` an existing link does not
    * block it. One TASK update at most; returns whether the link now matches.
+   *
+   * Works on every platform: it writes only the task's own `okrRef`, an
+   * ordinary synced task field, never the review note. Note edits keep needing
+   * the designated desktop (`canManage`).
    */
   moveTaskToKeyResult(projectId: string, taskId: string, krId: string | null): boolean {
     const notes = this.reviewNotes(projectId);
     if (notes.length !== 1) return false;
     const note = notes[0];
-    const task = this._eligibleTask(note, taskId);
+    const candidate = this._taskEntities()[taskId];
+    const task =
+      candidate?.id === taskId && candidate.projectId === projectId && !candidate.parentId
+        ? candidate
+        : undefined;
     const review = this._currentReview(note);
     if (!task || !review || (krId !== null && !review.progressSections.has(krId))) {
       return false;

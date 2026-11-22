@@ -1,0 +1,615 @@
+@let current = target();
+@let review = view();
+@let kr = keyResult();
+@let form = draft();
+
+<div class="wrapper">
+  @if (!current || !review) {
+    <p class="empty">{{ labels.NO_REVIEW | translate }}</p>
+  } @else if (current.kind === 'goal') {
+    <header class="title-row">
+      <mat-icon class="kind-icon">flag</mat-icon>
+      <task-title
+        class="title"
+        [value]="review.objective"
+        [readonly]="!canManage"
+        [resetToLastExternalValueTrigger]="review.objective"
+        (valueEdited)="renameGoal($event.newVal, $event.wasChanged)"
+      ></task-title>
+    </header>
+    @if (feedback(); as message) {
+      <p
+        class="feedback"
+        role="status"
+      >
+        {{ message | translate }}
+      </p>
+    }
+
+    <task-detail-item>
+      <ng-container input-title>
+        <mat-icon>flag</mat-icon>
+        <span>{{ labels.KEY_RESULTS | translate }}</span>
+      </ng-container>
+      <ng-container input-value>
+        {{
+          labels.MET_COUNT
+            | translate: { met: metCount(), total: review.keyResults.length }
+        }}
+      </ng-container>
+    </task-detail-item>
+
+    @if (canManage) {
+      <task-detail-item
+        inputIcon="open_in_new"
+        (editActionTriggered)="openDialog()"
+      >
+        <ng-container input-title>
+          <mat-icon>smart_toy</mat-icon>
+          <span>{{ labels.MAINTENANCE | translate }}</span>
+        </ng-container>
+        <ng-container input-value>{{ maintenanceLabel() | translate }}</ng-container>
+      </task-detail-item>
+    }
+
+    <task-detail-item
+      type="panel"
+      [expanded]="true"
+    >
+      <ng-container panel-header>
+        <mat-icon>chat</mat-icon>
+        <span>{{ labels.REMARKS | translate }}</span>
+      </ng-container>
+      <div panel-content>
+        @if (editing() === 'remarks') {
+          <form
+            class="okr-form"
+            (ngSubmit)="saveRemarks()"
+          >
+            <label class="field">
+              <span class="cdk-visually-hidden">{{ labels.REMARKS | translate }}</span>
+              <textarea
+                #field
+                name="remarks"
+                rows="4"
+                [(ngModel)]="remarksDraft"
+              ></textarea>
+            </label>
+            <div class="actions">
+              <button
+                mat-button
+                type="button"
+                (click)="cancel()"
+              >
+                {{ T.G.CANCEL | translate }}
+              </button>
+              <button
+                mat-flat-button
+                color="primary"
+                type="submit"
+                [disabled]="busy()"
+              >
+                {{ T.G.SAVE | translate }}
+              </button>
+            </div>
+          </form>
+        } @else {
+          <p class="remarks">{{ remarks() || '—' }}</p>
+          @if (canManage) {
+            <button
+              mat-button
+              type="button"
+              (click)="editRemarks()"
+            >
+              {{ labels.EDIT_REMARKS | translate }}
+            </button>
+          }
+        }
+      </div>
+    </task-detail-item>
+  } @else if (current.kind === 'keyResult' && !kr) {
+    <p class="empty">{{ labels.KR_GONE | translate }}</p>
+  } @else {
+    <header class="title-row">
+      <mat-icon class="kind-icon">{{
+        (form?.type ?? kr?.definition?.type) === 'acceptance' ? 'task_alt' : 'show_chart'
+      }}</mat-icon>
+      @if (kr) {
+        <task-title
+          class="title"
+          [value]="kr.definition.title"
+          [readonly]="!canManage"
+          [resetToLastExternalValueTrigger]="kr.definition.title"
+          (valueEdited)="renameKeyResult($event.newVal, $event.wasChanged)"
+        ></task-title>
+        @if (canManage) {
+          <button
+            mat-icon-button
+            type="button"
+            class="more-btn"
+            [matMenuTriggerFor]="krMenu"
+            [attr.aria-label]="T.G.MORE_ACTIONS | translate"
+          >
+            <mat-icon>more_vert</mat-icon>
+          </button>
+          <mat-menu #krMenu="matMenu">
+            <button
+              mat-menu-item
+              (click)="editResult()"
+            >
+              <mat-icon>insights</mat-icon>
+              <span>{{ labels.RECORD_RESULT | translate }}</span>
+            </button>
+            <button
+              mat-menu-item
+              [disabled]="kr.progress.verifiedAt === null"
+              (click)="resetResult()"
+            >
+              <mat-icon>restart_alt</mat-icon>
+              <span>{{ labels.RESET | translate }}</span>
+            </button>
+            <button
+              mat-menu-item
+              (click)="removeKeyResult()"
+            >
+              <mat-icon>delete</mat-icon>
+              <span>{{ labels.DELETE_KR | translate }}</span>
+            </button>
+          </mat-menu>
+        }
+      } @else {
+        <h2 class="title draft-title">{{ labels.ADD_KR | translate }}</h2>
+      }
+    </header>
+
+    @if (current.kind === 'draft') {
+      <p class="hint is-draft">
+        <mat-icon>edit_note</mat-icon>
+        <span>{{ labels.DRAFT_HINT | translate }}</span>
+      </p>
+    } @else if (isPaused()) {
+      <p class="hint">
+        <mat-icon>pause_circle</mat-icon>
+        <span>{{ labels.MAINTENANCE_PAUSED_HINT | translate }}</span>
+      </p>
+    }
+    @if (feedback(); as message) {
+      <p
+        class="feedback"
+        role="status"
+      >
+        {{ message | translate }}
+      </p>
+    }
+
+    @if (editing() === 'definition' && form) {
+      <form
+        class="okr-form"
+        (ngSubmit)="saveDefinition()"
+      >
+        @if (current.kind === 'draft') {
+          <label
+            class="field"
+            [class.is-missing]="missing().includes('title')"
+          >
+            {{ labels.KR_TITLE | translate }}
+            <input
+              #field
+              name="title"
+              autocomplete="off"
+              [ngModel]="form.title"
+              (ngModelChange)="patchDraft({ title: $event })"
+            />
+          </label>
+        }
+        <label class="field">
+          {{ labels.TYPE | translate }}
+          <select
+            #field
+            name="type"
+            [ngModel]="form.type"
+            (ngModelChange)="patchDraft({ type: $event })"
+          >
+            <option value="number">{{ labels.NUMERIC | translate }}</option>
+            <option value="acceptance">{{ labels.ACCEPTANCE | translate }}</option>
+          </select>
+        </label>
+        @if (form.type === 'number') {
+          <div class="grid2">
+            <label
+              class="field"
+              [class.is-missing]="missing().includes('baseline')"
+            >
+              {{ labels.BASELINE | translate }}
+              <input
+                #field
+                name="baseline"
+                type="number"
+                step="any"
+                [ngModel]="form.baseline"
+                (ngModelChange)="patchDraft({ baseline: $event })"
+              />
+            </label>
+            <label
+              class="field"
+              [class.is-missing]="missing().includes('unit')"
+            >
+              {{ labels.UNIT | translate }}
+              <input
+                #field
+                name="unit"
+                autocomplete="off"
+                [ngModel]="form.unit"
+                (ngModelChange)="patchDraft({ unit: $event })"
+              />
+            </label>
+            <label class="field">
+              {{ labels.COMPARISON | translate }}
+              <select
+                #field
+                name="comparison"
+                [ngModel]="form.comparison"
+                (ngModelChange)="patchDraft({ comparison: $event })"
+              >
+                <option value="gte">{{ labels.AT_LEAST | translate }}</option>
+                <option value="lte">{{ labels.AT_MOST | translate }}</option>
+              </select>
+            </label>
+            <label
+              class="field"
+              [class.is-missing]="missing().includes('target')"
+            >
+              {{ labels.TARGET | translate }}
+              <input
+                #field
+                name="target"
+                type="number"
+                step="any"
+                [ngModel]="form.target"
+                (ngModelChange)="patchDraft({ target: $event })"
+              />
+            </label>
+          </div>
+          <label
+            class="field"
+            [class.is-missing]="missing().includes('measurement')"
+          >
+            {{ labels.MEASUREMENT | translate }}
+            <textarea
+              #field
+              name="measurement"
+              rows="2"
+              [ngModel]="form.measurement"
+              (ngModelChange)="patchDraft({ measurement: $event })"
+            ></textarea>
+          </label>
+        } @else {
+          <label
+            class="field"
+            [class.is-missing]="missing().includes('acceptanceCriteria')"
+          >
+            {{ labels.CRITERIA | translate }}
+            <textarea
+              #field
+              name="acceptanceCriteria"
+              rows="2"
+              [ngModel]="form.acceptanceCriteria"
+              (ngModelChange)="patchDraft({ acceptanceCriteria: $event })"
+            ></textarea>
+          </label>
+        }
+        <div class="actions">
+          <button
+            mat-button
+            type="button"
+            (click)="cancel()"
+          >
+            {{
+              (current.kind === 'draft' ? labels.DISCARD_DRAFT : T.G.CANCEL) | translate
+            }}
+          </button>
+          <button
+            mat-flat-button
+            color="primary"
+            type="submit"
+            [disabled]="busy() || missing().length > 0"
+          >
+            {{ T.G.SAVE | translate }}
+          </button>
+        </div>
+      </form>
+    } @else if (kr) {
+      <task-detail-item
+        [inputIcon]="canManage ? 'edit' : undefined"
+        (editActionTriggered)="editDefinition('type')"
+      >
+        <ng-container input-title>
+          <mat-icon>category</mat-icon>
+          <span>{{ labels.TYPE | translate }}</span>
+        </ng-container>
+        <ng-container input-value>{{
+          (kr.definition.type === 'number' ? labels.NUMERIC : labels.ACCEPTANCE)
+            | translate
+        }}</ng-container>
+      </task-detail-item>
+      <!-- Rows with long values use the auto-height variant, label as a
+           caption above the value: the standard row truncates to one line. -->
+      @if (kr.definition.type === 'number') {
+        <task-detail-item
+          type="fullSizeInput"
+          [inputIcon]="canManage ? 'edit' : undefined"
+          (click)="editDefinition('target')"
+          (editActionTriggered)="editDefinition('target')"
+        >
+          <ng-container input-title><mat-icon>flag</mat-icon></ng-container>
+          <div
+            input-value
+            class="stacked"
+          >
+            <div class="caption">{{ labels.TARGET | translate }}</div>
+            <div class="numbers">
+              {{ kr.definition.baseline }} {{ kr.definition.unit }} →
+              {{ kr.definition.comparison === 'gte' ? '≥' : '≤' }}
+              {{ kr.definition.target }} {{ kr.definition.unit }}
+            </div>
+          </div>
+        </task-detail-item>
+        <task-detail-item
+          type="fullSizeInput"
+          [inputIcon]="canManage ? 'edit' : undefined"
+          (click)="editDefinition('measurement')"
+          (editActionTriggered)="editDefinition('measurement')"
+        >
+          <ng-container input-title><mat-icon>straighten</mat-icon></ng-container>
+          <div
+            input-value
+            class="stacked"
+          >
+            <div class="caption">{{ labels.MEASUREMENT | translate }}</div>
+            <div>{{ kr.definition.measurement }}</div>
+          </div>
+        </task-detail-item>
+      } @else {
+        <task-detail-item
+          type="fullSizeInput"
+          [inputIcon]="canManage ? 'edit' : undefined"
+          (click)="editDefinition('acceptanceCriteria')"
+          (editActionTriggered)="editDefinition('acceptanceCriteria')"
+        >
+          <ng-container input-title><mat-icon>task_alt</mat-icon></ng-container>
+          <div
+            input-value
+            class="stacked"
+          >
+            <div class="caption">{{ labels.CRITERIA | translate }}</div>
+            <div>{{ kr.definition.acceptanceCriteria }}</div>
+          </div>
+        </task-detail-item>
+      }
+    }
+
+    @if (kr) {
+      @if (editing() === 'result') {
+        <form
+          class="okr-form"
+          (ngSubmit)="saveResult()"
+        >
+          @if (kr.definition.type === 'number') {
+            <label class="field">
+              {{ labels.CURRENT_VALUE | translate }} ({{ kr.definition.unit }})
+              <input
+                #field
+                name="value"
+                type="number"
+                step="any"
+                [(ngModel)]="resultValue"
+              />
+            </label>
+          } @else {
+            <label class="field">
+              {{ labels.CURRENT_VALUE | translate }}
+              <select
+                #field
+                name="value"
+                [(ngModel)]="resultStatus"
+              >
+                <option value="met">{{ labels.MET | translate }}</option>
+                <option value="not_met">{{ labels.NOT_MET | translate }}</option>
+              </select>
+            </label>
+          }
+          <div class="grid2">
+            <label class="field">
+              {{ labels.EVIDENCE_LABEL | translate }}
+              <input
+                name="evidenceLabel"
+                autocomplete="off"
+                [(ngModel)]="evidenceLabel"
+              />
+            </label>
+            <label class="field">
+              {{ labels.EVIDENCE_REF | translate }}
+              <input
+                name="evidenceRef"
+                autocomplete="off"
+                [(ngModel)]="evidenceRef"
+              />
+            </label>
+          </div>
+          <label class="field">
+            {{ labels.EXPLANATION | translate }}
+            <textarea
+              name="explanation"
+              rows="2"
+              [(ngModel)]="explanation"
+            ></textarea>
+          </label>
+          <div class="actions">
+            <button
+              mat-button
+              type="button"
+              (click)="cancel()"
+            >
+              {{ T.G.CANCEL | translate }}
+            </button>
+            <button
+              mat-flat-button
+              color="primary"
+              type="submit"
+              [disabled]="busy()"
+            >
+              {{ T.G.SAVE | translate }}
+            </button>
+          </div>
+        </form>
+      } @else {
+        <task-detail-item
+          type="fullSizeInput"
+          [inputIcon]="canManage ? 'edit' : undefined"
+          (click)="editResult()"
+          (editActionTriggered)="editResult()"
+        >
+          <ng-container input-title><mat-icon>insights</mat-icon></ng-container>
+          <div
+            input-value
+            class="stacked"
+          >
+            <div class="caption">{{ labels.CURRENT_VALUE | translate }}</div>
+            <div
+              class="numbers"
+              [class.is-met]="isMet()"
+            >
+              @if (kr.progress.verifiedAt === null) {
+                {{ labels.UNVERIFIED | translate }}
+              } @else if (kr.definition.type === 'number') {
+                {{ kr.progress.value }} {{ kr.definition.unit }}
+              } @else {
+                {{
+                  (kr.progress.status === 'met' ? labels.MET : labels.NOT_MET) | translate
+                }}
+              }
+            </div>
+            @if (kr.progress.verifiedAt) {
+              <div class="sub">
+                {{ labels.VERIFIED_AT | translate }}
+                {{ kr.progress.verifiedAt | date: 'mediumDate' }}
+              </div>
+            }
+          </div>
+        </task-detail-item>
+      }
+
+      <task-detail-item type="panel">
+        <ng-container panel-header>
+          <mat-icon>fact_check</mat-icon>
+          <span
+            >{{ labels.EVIDENCE | translate }} ({{ kr.progress.evidence.length }})</span
+          >
+        </ng-container>
+        <div
+          panel-content
+          class="section"
+        >
+          @if (kr.progress.evidence.length) {
+            <ul class="evidence">
+              @for (item of kr.progress.evidence; track $index) {
+                <li>
+                  <span>{{ item.label }}</span>
+                  <code>{{ item.ref }}</code>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="muted">{{ labels.NO_EVIDENCE | translate }}</p>
+          }
+          @if (kr.progress.explanation) {
+            <p>{{ kr.progress.explanation }}</p>
+          }
+          @if (kr.progress.previous; as previous) {
+            <p class="muted">
+              {{ labels.PREVIOUS | translate }}:
+              @if (previous.value !== undefined && previous.value !== null) {
+                {{ previous.value }}
+                {{ kr.definition.type === 'number' ? kr.definition.unit : '' }}
+              } @else {
+                {{
+                  (previous.status === 'met'
+                    ? labels.MET
+                    : previous.status === 'not_met'
+                      ? labels.NOT_MET
+                      : labels.UNVERIFIED
+                  ) | translate
+                }}
+              }
+            </p>
+          }
+        </div>
+      </task-detail-item>
+
+      <task-detail-item
+        type="panel"
+        [expanded]="true"
+      >
+        <ng-container panel-header>
+          <mat-icon>list</mat-icon>
+          <span>{{ labels.LINKED_TASKS | translate }} ({{ linkedTasks().length }})</span>
+        </ng-container>
+        <div
+          panel-content
+          class="section"
+        >
+          @for (task of linkedTasks(); track task.id) {
+            <div class="linked-task">
+              <button
+                mat-icon-button
+                type="button"
+                [disabled]="!canManage"
+                [attr.aria-pressed]="task.isDone"
+                [attr.aria-label]="task.title"
+                (click)="toggleDone(task)"
+              >
+                <mat-icon>{{
+                  task.isDone ? 'check_circle' : 'radio_button_unchecked'
+                }}</mat-icon>
+              </button>
+              <button
+                type="button"
+                class="linked-task-title"
+                [class.is-done]="task.isDone"
+                (click)="openTask(task)"
+              >
+                {{ task.title }}
+              </button>
+              @if (canManage) {
+                <button
+                  mat-icon-button
+                  type="button"
+                  [matTooltip]="labels.UNLINK | translate"
+                  [attr.aria-label]="labels.UNLINK | translate"
+                  (click)="unlink(task)"
+                >
+                  <mat-icon>link_off</mat-icon>
+                </button>
+              }
+            </div>
+          }
+          @if (canManage) {
+            <form
+              class="add-task"
+              (ngSubmit)="addTask()"
+            >
+              <mat-icon aria-hidden="true">add</mat-icon>
+              <input
+                name="newTaskTitle"
+                autocomplete="off"
+                [attr.aria-label]="labels.ADD_TASK_TO_KR | translate"
+                [placeholder]="labels.ADD_TASK_TO_KR | translate"
+                [(ngModel)]="newTaskTitle"
+              />
+            </form>
+          }
+        </div>
+      </task-detail-item>
+    }
+  }
+</div>

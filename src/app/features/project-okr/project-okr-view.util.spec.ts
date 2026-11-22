@@ -106,10 +106,12 @@ describe('project-okr-view.util', () => {
         ],
         view,
       );
-      expect(groups.map((g) => g.key)).toEqual(['KR-1', 'KR-2']);
+      // "No key result" stays as a drop target even when empty.
+      expect(groups.map((g) => g.key)).toEqual(['KR-1', 'KR-2', NO_KEY_RESULT_GROUP_ID]);
       expect(groups[0].tasks.map((t) => t.id)).toEqual(['b', 'a']);
       expect(groups[0].keyResult?.definition.title).toBe('Lower error rate');
       expect(groups[1].tasks).toEqual([]);
+      expect(groups[2].tasks).toEqual([]);
     });
 
     it('puts unlinked and inactive links into a trailing "No key result" group', () => {

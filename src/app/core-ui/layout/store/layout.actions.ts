@@ -30,3 +30,7 @@ export const togglePluginPanel = createAction(
 export const toggleScheduleDayPanel = createAction('[Layout] Toggle ScheduleDayPanel');
 
 export const hideScheduleDayPanel = createAction('[Layout] Hide ScheduleDayPanel');
+
+// Goals-and-results detail panel; its target lives in ProjectOkrPanelService.
+// Hidden like the other contents by hideNonTaskSidePanelContent.
+export const showOkrPanel = createAction('[Layout] Show OkrPanel');

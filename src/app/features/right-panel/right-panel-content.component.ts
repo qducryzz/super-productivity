@@ -17,6 +17,7 @@ import { taskDetailPanelTaskChangeAnimation } from '../tasks/task-detail-panel/t
 import { IssuePanelComponent } from '../issue-panel/issue-panel.component';
 import { NotesComponent } from '../note/notes/notes.component';
 import { TaskDetailPanelComponent } from '../tasks/task-detail-panel/task-detail-panel.component';
+import { ProjectOkrPanelComponent } from '../project-okr/project-okr-panel.component';
 import { PluginService } from '../../plugins/plugin.service';
 import { PluginPanelContainerComponent } from '../../plugins/ui/plugin-panel-container/plugin-panel-container.component';
 import { ScheduleDayPanelComponent } from '../schedule/schedule-day-panel/schedule-day-panel.component';
@@ -52,6 +53,7 @@ export type RightPanelContentPanelType = PanelContentType;
     TaskDetailPanelComponent,
     PluginPanelContainerComponent,
     ScheduleDayPanelComponent,
+    ProjectOkrPanelComponent,
   ],
 })
 export class RightPanelContentComponent implements OnDestroy {

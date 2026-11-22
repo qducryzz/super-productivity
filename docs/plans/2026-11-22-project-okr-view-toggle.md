@@ -28,16 +28,16 @@ Sources are the vendor docs already cited in the sibling plans (checked 2026-11)
 
 **Where it applies.** It is offered only in a project with exactly one review note that parses. If the note disappears or stops parsing while selected, the list renders ungrouped and the menu still shows the stored choice so it can be cleared.
 
-**Grouping.** A pure function groups the project's undone top-level tasks (after the customizer filter and sort) into one group per KR in definition order. Groups are shown even when empty, so they are drop targets. A task whose `okrRef` names this note and an existing KR goes to that group. Everything else goes to a final **No key result** group, shown only when non-empty. Subtasks render under their parent as usual.
+**Grouping.** A pure function groups the project's undone top-level tasks (after the customizer filter and sort) into one group per KR in definition order. Groups are shown even when empty, so they are drop targets. A task whose `okrRef` names this note and an existing KR goes to that group. Everything else goes to a final **No key result** group, which is always shown so a task can be dragged there to unlink it. Subtasks render under their parent as usual.
 
-**Relinking.** Dropping a task into another KR group sets `okrRef` to that KR, and dropping it into **No key result** sets `okrRef: null`. That is one ordinary TASK update. It follows the same path as tag drag-to-retag, through its own `groupKeyResultId` drop data. Group (multi-select) drags stay rejected in every grouped view. Like the dialog, writes need the designated desktop (`ProjectOkrService.canManage`). Elsewhere, a cross-group drop changes nothing.
+**Relinking.** Dropping a task into another KR group sets `okrRef` to that KR, and dropping it into **No key result** sets `okrRef: null`. That is one ordinary TASK update. It follows the same path as tag drag-to-retag, through its own `groupKeyResultId` drop data. Group (multi-select) drags stay rejected in every grouped view. It works on every platform: it writes only the task's own field, never the review note (changed 2026-11-22 at the trial user's request; note edits still need the designated desktop).
 
 **Plan A rendering.** Existing `collapsible` group headers: the KR title, then a compact result (`3.1 % · ≤ 1 %`, `Met`, `Not met` or `Unverified`). The goal appears as one muted line above the groups.
 
 **Plan B rendering and switch.**
 
 - A title-bar button sits first in the project's page actions. Its `aria-pressed` reflects the state. It is hidden at XS width, where the menu remains.
-- The goal line becomes a header with the goal, "_n_ of _m_ met" (a count, not a score) and an **Edit** button that opens the existing dialog.
+- The goal line becomes a header with the goal, "_n_ of _m_ met" (a count, not a score) and an **Edit** button. It opened the dialog; it now opens the goal in the detail panel ([editing plan](2026-11-22-project-okr-editing.md)).
 - Each numeric KR header adds baseline → current → target with a thin track, plus the last verification date. The track is derived only from the KR's own values.
 - On the designated desktop, each KR group ends with an **Add task** field. It uses the dialog's existing `addTask` path, which is one TASK create carrying `okrRef`, including short-syntax project checks.
 
@@ -53,7 +53,7 @@ Definitions, manual results, evidence and history stay in the dialog. Project se
 | V2  | Group by → Key result                           | One group per KR in definition order, empty ones included. Unlinked and invalid-link tasks are under **No key result**. Filter and sort still apply. |
 | V3  | Title-bar button                                | Toggles the same state as the menu. Survives a restart on this device and does not sync.                                                             |
 | V4  | Drag across KR groups on the designated desktop | Exactly one TASK update setting or clearing `okrRef`. The note is unchanged.                                                                         |
-| V5  | Same drag on web / without maintenance support  | No write. The task stays in its group.                                                                                                               |
+| V5  | Same drag on web / without maintenance support  | Same single TASK update; the note is unchanged.                                                                                                      |
 | V6  | Multi-select drag in the KR view                | Rejected, as in other grouped views.                                                                                                                 |
 | V7  | Add task under a KR (B)                         | One TASK create with the link. It appears in that group. A `+otherProject` title is refused as in the dialog.                                        |
 | V8  | Search reveals a task in a collapsed KR group   | The group expands. No section write.                                                                                                                 |
@@ -64,5 +64,5 @@ Tests: unit tests for the grouping and result-formatting functions, the customiz
 ## Workspace verification (2026-11-22, Windows)
 
 - Unit specs, typecheck and lint pass; `test:affected` passed 20,236 specs (Berlin) and 6,966 (Los Angeles subset).
-- [Web E2E](../../e2e/tests/notes/project-okr-key-result-view.spec.ts) covers V1, V2, V3 and the read-only web view (V5's "no write" half is unit-tested only).
+- [Web E2E](../../e2e/tests/notes/project-okr-key-result-view.spec.ts) covers V1, V2, V3 and V5: on the web it drags a task into an empty key result and back into an empty "No key result", and checks the links and the unchanged note.
 - The isolated [desktop smoke](../../e2e/electron/project-okr-smoke.cjs) (`e2e:okr:desktop`) covers V4 and V7: it adds a task under each key result, drags one across groups, and checks the link changed while the note stayed byte-for-byte the same. Unlinking by drag is unit-tested only. Other operating systems are not verified.

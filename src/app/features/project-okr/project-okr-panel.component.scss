@@ -1,0 +1,240 @@
+@use '@angular/cdk' as cdk;
+@use '../../../styles/_globals.scss' as *;
+
+// Screen-reader-only labels (encapsulation-scoped, as in the task panel).
+@include cdk.a11y-visually-hidden();
+
+// Mirrors the task detail panel: a title band, then task-detail-item rows.
+:host {
+  position: relative;
+  z-index: 1;
+  display: block;
+  padding-bottom: var(--s);
+}
+
+.wrapper {
+  @include mq(xs, max) {
+    margin: var(--s-half);
+    margin-bottom: var(--s);
+  }
+}
+
+.title-row {
+  min-height: var(--bar-height);
+  display: flex;
+  align-items: center;
+  gap: var(--s-half);
+  margin: var(--s);
+  border-bottom: 2px solid var(--c-primary);
+
+  .kind-icon {
+    flex-shrink: 0;
+    color: var(--c-primary);
+  }
+
+  .title {
+    flex: 1;
+    min-width: 0;
+    padding-top: var(--s-half);
+    padding-bottom: var(--s-half);
+    color: var(--text-color);
+  }
+
+  .more-btn {
+    flex: 0 0 auto;
+  }
+}
+
+.draft-title {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+}
+
+.empty,
+.feedback,
+.hint {
+  margin: var(--s) var(--s2);
+  color: var(--text-color-muted);
+}
+
+.feedback {
+  color: var(--color-warning);
+}
+
+.hint {
+  display: flex;
+  align-items: center;
+  gap: var(--s);
+  font-size: var(--font-size-sm);
+
+  &.is-draft {
+    color: var(--color-warning);
+  }
+}
+
+// Caption over value inside an auto-height detail row. The row truncates its
+// value to one line by default, so restore normal wrapping and alignment.
+.stacked {
+  display: grid;
+  gap: var(--s-quarter);
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+  color: var(--text-color);
+
+  .caption {
+    font-size: var(--font-size-sm);
+    color: var(--text-color-muted);
+  }
+}
+
+.numbers {
+  font-variant-numeric: tabular-nums;
+
+  &.is-met {
+    color: var(--color-success);
+  }
+}
+
+.sub {
+  display: block;
+  font-size: var(--font-size-sm);
+  color: var(--text-color-muted);
+}
+
+.okr-form {
+  display: grid;
+  gap: var(--s);
+  margin: var(--s) var(--s2);
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s);
+}
+
+.field {
+  display: grid;
+  gap: var(--s-quarter);
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-color-muted);
+
+  input,
+  select,
+  textarea {
+    min-width: 0;
+    padding: var(--s-half) var(--s);
+    border: 1px solid var(--divider-color);
+    border-radius: var(--card-border-radius);
+    background: transparent;
+    color: var(--text-color);
+    font: inherit;
+    font-size: var(--font-size-md);
+
+    &:focus {
+      outline: none;
+      border-color: var(--c-primary);
+    }
+  }
+
+  textarea {
+    resize: vertical;
+  }
+
+  &.is-missing {
+    color: var(--color-warning);
+  }
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-half);
+}
+
+.remarks {
+  margin: 0 0 var(--s-half);
+  white-space: pre-wrap;
+}
+
+.section {
+  display: grid;
+  gap: var(--s-half);
+}
+
+.muted {
+  margin: 0;
+  color: var(--text-color-muted);
+}
+
+.evidence {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--s-half);
+
+  li {
+    display: grid;
+  }
+
+  code {
+    font-size: var(--font-size-sm);
+    color: var(--text-color-muted);
+    overflow-wrap: anywhere;
+  }
+}
+
+.linked-task {
+  display: flex;
+  align-items: center;
+  gap: var(--s-quarter);
+  min-width: 0;
+}
+
+.linked-task-title {
+  flex: 1;
+  min-width: 0;
+  padding: var(--s-half) 0;
+  border: 0;
+  background: none;
+  color: var(--text-color);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &.is-done {
+    text-decoration: line-through;
+    color: var(--text-color-muted);
+  }
+}
+
+.add-task {
+  display: flex;
+  align-items: center;
+  gap: var(--s);
+  padding: var(--s-half) var(--s);
+  border: 1px dashed var(--divider-color);
+  border-radius: var(--card-border-radius);
+  color: var(--text-color-muted);
+
+  &:focus-within {
+    border-color: var(--c-primary);
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text-color);
+    font: inherit;
+  }
+}

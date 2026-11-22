@@ -14,7 +14,8 @@ export type PanelContentType =
   | 'ADD_TASK_PANEL'
   | 'ISSUE_PANEL'
   | 'PLUGIN'
-  | 'SCHEDULE_DAY_PANEL';
+  | 'SCHEDULE_DAY_PANEL'
+  | 'OKR';
 
 @Injectable({ providedIn: 'root' })
 export class PanelContentService {
@@ -42,13 +43,19 @@ export class PanelContentService {
     const selectedTask = this._selectedTask();
     if (!layoutState) return null;
 
-    const { isShowNotes, isShowIssuePanel, isShowPluginPanel, isShowScheduleDayPanel } =
-      layoutState;
+    const {
+      isShowNotes,
+      isShowIssuePanel,
+      isShowPluginPanel,
+      isShowScheduleDayPanel,
+      isShowOkrPanel,
+    } = layoutState;
 
     if (isShowNotes) return 'NOTES';
     if (isShowIssuePanel) return 'ISSUE_PANEL';
     if (isShowPluginPanel) return 'PLUGIN';
     if (isShowScheduleDayPanel) return 'SCHEDULE_DAY_PANEL';
+    if (isShowOkrPanel) return 'OKR';
     if (selectedTask) return 'TASK';
     return null;
   });
@@ -57,14 +64,20 @@ export class PanelContentService {
     const layoutState = this._layoutFeatureState();
     const selectedTask = this._selectedTask();
     if (!layoutState) return false;
-    const { isShowNotes, isShowIssuePanel, isShowPluginPanel, isShowScheduleDayPanel } =
-      layoutState;
+    const {
+      isShowNotes,
+      isShowIssuePanel,
+      isShowPluginPanel,
+      isShowScheduleDayPanel,
+      isShowOkrPanel,
+    } = layoutState;
     return !!(
       selectedTask ||
       isShowNotes ||
       isShowIssuePanel ||
       isShowPluginPanel ||
-      isShowScheduleDayPanel
+      isShowScheduleDayPanel ||
+      isShowOkrPanel
     );
   });
 

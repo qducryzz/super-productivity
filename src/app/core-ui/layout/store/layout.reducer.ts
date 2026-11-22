@@ -8,7 +8,11 @@ import {
   togglePluginPanel,
   toggleShowNotes,
 } from './layout.actions';
-import { toggleScheduleDayPanel, hideScheduleDayPanel } from './layout.actions';
+import {
+  toggleScheduleDayPanel,
+  hideScheduleDayPanel,
+  showOkrPanel,
+} from './layout.actions';
 import {
   Action,
   createFeatureSelector,
@@ -27,6 +31,8 @@ export interface LayoutState {
   isShowPluginPanel: boolean;
   activePluginId: string | null;
   isShowScheduleDayPanel: boolean;
+  // Memory-only, like the rest of the layout state.
+  isShowOkrPanel: boolean;
 }
 
 export const INITIAL_LAYOUT_STATE: LayoutState = {
@@ -37,6 +43,7 @@ export const INITIAL_LAYOUT_STATE: LayoutState = {
   isShowPluginPanel: false,
   activePluginId: null,
   isShowScheduleDayPanel: false,
+  isShowOkrPanel: false,
 };
 
 export const selectLayoutFeatureState =
@@ -83,6 +90,7 @@ const ALL_PANEL_CONTENT_HIDDEN: Partial<LayoutState> = {
   isShowPluginPanel: false,
   activePluginId: null,
   isShowScheduleDayPanel: false,
+  isShowOkrPanel: false,
 };
 
 const _reducer = createReducer<LayoutState>(
@@ -141,6 +149,11 @@ const _reducer = createReducer<LayoutState>(
     ...state,
     ...ALL_PANEL_CONTENT_HIDDEN,
     isShowScheduleDayPanel: false,
+  })),
+  on(showOkrPanel, (state) => ({
+    ...state,
+    ...ALL_PANEL_CONTENT_HIDDEN,
+    isShowOkrPanel: true,
   })),
 );
 

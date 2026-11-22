@@ -542,8 +542,8 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
 
     // Key-result view: dropping a task into another key result's group relinks
     // it, into "No key result" unlinks it. Same v1 limits as retagging above.
-    // Writes need the designated desktop (ProjectOkrService.canManage); where it
-    // refuses, the drop changes nothing and the task stays in its group.
+    // Works on every platform: it writes only the task's `okrRef`. If the
+    // service refuses (e.g. the key result was just removed), nothing changes.
     const srcKeyResult = srcListData.groupKeyResultId;
     const targetKeyResult = targetListData.groupKeyResultId;
     if (

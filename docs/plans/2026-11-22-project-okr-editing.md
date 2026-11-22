@@ -1,0 +1,67 @@
+# Project OKR: editing like tasks
+
+- **Status:** Approved (Plan C, panel first). Workspace only, not released.
+- **Owner / tracker:** The requester trials it. No issue or PR yet.
+- **Last verified:** 2026-11-22 against the workspace code.
+- **Background:** [View toggle](2026-11-22-project-okr-view-toggle.md) · [OKR frontend](2026-11-16-project-okr-frontend.md) · [OKR note v1](2026-11-16-project-okr-note-v1.md)
+- **Done when:** the acceptance table passes, [Project View](../wiki/4.06-Project-View.md) describes the panel and the bar, and this plan is deleted.
+
+## Need
+
+Editing a goal or key result (KR) means opening the **Goals and results** modal, switching it into an edit mode and saving every KR at once. The trial user wants OKR editing to work like task editing. Options were previewed in a private artifact: **A** a KR detail panel, **B** a quick-add bar with in-list editing, **C** both. C was chosen, built panel first.
+
+## Prior art
+
+Super Productivity's own task editing is the model. No outside products were needed.
+
+| Task pattern                                                             | OKR counterpart                                           |
+| ------------------------------------------------------------------------ | --------------------------------------------------------- |
+| Detail panel in the right panel (bottom sheet on phones), rows per field | KR and goal panel in the same slot, built from those rows |
+| `task-title` in the panel header and the list                            | The same component for KR and goal titles                 |
+| Add-task bar: one line, short syntax                                     | Add-KR bar below the key-result groups (step 2)           |
+
+**Deliberately don't:** custom fields, KR history timelines, a separate OKR page.
+
+## Design
+
+**Step 1: panel.**
+
+- A layout flag `isShowOkrPanel` and a root `ProjectOkrPanelService` that holds the target: the goal, a KR, or a new draft. The flag joins the other right-panel contents, so selecting a task, closing the panel or opening Notes hides it. Phones get the bottom sheet as task details do.
+- The key-result view opens it: an **Open details** button on each KR header and the goal's button.
+- KR panel: `task-title` header; rows for type, target (baseline, direction, target, unit), how it is measured or the acceptance criteria, and the current result. Each row edits in place and saves on its own. Evidence and linked tasks are expandable sections. A ⋮ menu offers **Reset to unverified** and **Remove key result**, both with the dialog's confirmations.
+- Goal panel: title, the count of met KRs, review notes, and a row that opens the dialog for automatic maintenance.
+- A new KR is a local draft in the panel until the fields the note format requires are filled (title, type, and either unit, baseline, target and measurement, or criteria). It then saves once.
+
+**Step 2: speed.**
+
+- An add-KR bar below the groups. `Title from 5% to 1%` is numeric: baseline 5, target 1, direction from the numbers, unless `<=` or `>=` is written. Any other text is an acceptance KR. Chips show what was understood. Enter opens the draft in the panel with the first missing field focused.
+- KR titles rename in place in the list. The result summary opens the panel at the result row.
+
+**Writes stay as in the dialog.**
+
+- Each confirmed field is one conditional save of the review note (`ProjectOkrService.saveReview`) against the note as it was when the field's editing started. A conflict keeps the field open with the typed value and says the note changed.
+- Definition changes (title, type, target, measurement, criteria, add and remove KR, goal title) pause automatic maintenance first. Recording or resetting a result pauses it too. Review notes do not.
+- Note edits need the designated desktop. Elsewhere the panel is read-only.
+- No new persisted fields, op types or schema change. The panel target and the layout flag are memory-only.
+
+**Not in this change:** the dialog keeps its edit modes for now. It still creates a new review, manages maintenance and pending writes, and lists inactive or archived links. Removing its duplicate edit modes is a follow-up once the panel has been tried.
+
+## Acceptance
+
+| #   | Scenario                                | Expected                                                                                            |
+| --- | --------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| E1  | Open a KR from the key-result view      | The panel shows its rows and sections, and a task selection or Close hides it.                      |
+| E2  | Edit one row and save                   | One note save. Only that definition changes. Maintenance is paused and the panel says so.           |
+| E3  | Record a result with evidence; reset it | One note save each, as with the dialog's Correct result.                                            |
+| E4  | The note changes while a row is open    | The save is refused, the typed value stays and the panel says the note changed.                     |
+| E5  | Add a KR from the panel or the bar      | Nothing is saved until the required fields are filled. Then one save, and the KR shows in the list. |
+| E6  | Remove a KR                             | The dialog's confirmations, including the optional task review.                                     |
+| E7  | Web or without the desktop bridge       | Read-only rows, no edit controls.                                                                   |
+| E8  | Quick syntax                            | `from 4% to 1%` gives baseline 4, target 1, ≤, unit %. Plain text gives an acceptance draft.        |
+
+## Workspace verification (2026-11-22, Windows)
+
+- Unit specs cover the draft helpers, the per-field editor (save rules, no-op, refusal), the panel (rows, definition and result saves, conflict, draft, goal, read-only), the add bar, the quick syntax, the in-list rename and the layout flag.
+- [Web E2E](../../e2e/tests/notes/project-okr-key-result-view.spec.ts): the panel opens from a header and the goal, read-only on the web (E7).
+- [Desktop smoke](../../e2e/electron/project-okr-smoke.cjs): adds a key result from the bar, checks nothing saves before the draft is complete, renames it in the list, edits its target, records a result with evidence (maintenance shows as paused), and removes it (E1–E3, E5, E6, E8). E4 (conflict) is unit-tested only.
+- The dialog's own edit modes still exist; their removal is the follow-up named above.

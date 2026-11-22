@@ -4,18 +4,74 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { NOTE_TEST_PROJECT, noteFrom, requestNote } from '../../utils/note-rest';
 
+type OkrRef = { noteId: string; krId: string } | null;
 type StoreAccess = {
   dispatch: (action: unknown) => void;
   subscribe: (
     next: (state: {
-      tasks: { entities: Record<string, { id: string; title: string }> };
+      tasks: {
+        entities: Record<string, { id: string; title: string; okrRef?: OkrRef }>;
+      };
     }) => void,
   ) => { unsubscribe: () => void };
 };
 type Helpers = { __e2eTestHelpers: { store: StoreAccess } };
 
-// The web build cannot write links (that needs the designated desktop), so the
-// link is set up through the store, as the SuperSync OKR spec does.
+const okrRefOf = (page: Page, title: string): Promise<OkrRef> =>
+  page.evaluate((taskTitle) => {
+    const { store } = (window as unknown as Helpers).__e2eTestHelpers;
+    let ref: OkrRef = null;
+    store
+      .subscribe(({ tasks }) => {
+        ref =
+          Object.values(tasks.entities).find((t) => t.title.endsWith(taskTitle))
+            ?.okrRef ?? null;
+      })
+      .unsubscribe();
+    return ref;
+  }, title);
+
+type Box = { x: number; y: number; width: number; height: number };
+
+const centerOf = (box: Box): { x: number; y: number } => {
+  const halfWidth = box.width / 2;
+  const halfHeight = box.height / 2;
+  return { x: box.x + halfWidth, y: box.y + halfHeight };
+};
+
+/** A box once it stops moving: new rows animate in, and CDK needs real moves. */
+const settledBox = async (locator: Locator): Promise<Box> => {
+  let previous: Awaited<ReturnType<Locator['boundingBox']>> = null;
+  await expect
+    .poll(
+      async () => {
+        const box = await locator.boundingBox();
+        const isSame =
+          !!previous && !!box && JSON.stringify(box) === JSON.stringify(previous);
+        previous = box;
+        return isSame;
+      },
+      { intervals: [150] },
+    )
+    .toBe(true);
+  return previous!;
+};
+
+const dragTask = async (page: Page, row: Locator, target: Locator): Promise<void> => {
+  const from = centerOf(await settledBox(row.locator('done-toggle').first()));
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x, from.y + 8, { steps: 3 });
+  // CDK makes room in each list the pointer crosses, which moves the lists
+  // below it, so aim again once the target stops moving.
+  const firstAim = centerOf(await settledBox(target));
+  await page.mouse.move(firstAim.x, firstAim.y, { steps: 15 });
+  const finalAim = centerOf(await settledBox(target));
+  await page.mouse.move(finalAim.x, finalAim.y, { steps: 5 });
+  await page.mouse.up();
+};
+
+// Faster than dragging for the starting state; the drags below go through the UI.
 const linkTask = (page: Page, title: string, okrRef: object): Promise<void> =>
   page.evaluate(
     ({ taskTitle, ref }) => {
@@ -67,9 +123,10 @@ test('switches a project between its task list and its key results', async ({
   await expect(page.locator('project-okr-view-header')).toContainText(
     '提高核心流程的可靠性',
   );
+  // A key result's title is projected into the header (it renames in place).
   const group = (title: string): Locator =>
     page.locator('collapsible.task-section').filter({
-      has: page.locator('.collapsible-title', { hasText: title }),
+      has: page.locator('.collapsible-header', { hasText: title }),
     });
   await expect(group('降低核心流程错误率')).toContainText('Fix flaky login test');
   await expect(group('降低核心流程错误率')).toContainText('Unverified');
@@ -86,11 +143,48 @@ test('switches a project between its task list and its key results', async ({
     });
   }
 
-  // The choice is this device's view state and survives a reload.
+  // Dragging relinks on the web too: it writes the task, never the note.
+  const taskIn = (title: string, taskTitle: string): Locator =>
+    group(title).locator('task').filter({ hasText: taskTitle });
+  const reviewBefore = noteFrom(await requestNote(page, 'GET', note.id)).content;
+  await dragTask(
+    page,
+    taskIn('No key result', 'Update onboarding copy'),
+    group('备份恢复通过验收').locator('task-list').first(),
+  );
+  await expect
+    .poll(() => okrRefOf(page, 'Update onboarding copy'))
+    .toEqual({ noteId: note.id, krId: 'KR-2' });
+  await expect(taskIn('备份恢复通过验收', 'Update onboarding copy')).toBeVisible();
+  // ...and dropping into "No key result", present even when empty, unlinks.
+  await dragTask(
+    page,
+    taskIn('降低核心流程错误率', 'Fix flaky login test'),
+    group('No key result').locator('task-list').first(),
+  );
+  await expect.poll(() => okrRefOf(page, 'Fix flaky login test')).toBeNull();
+  await expect(taskIn('No key result', 'Fix flaky login test')).toBeVisible();
+  expect(noteFrom(await requestNote(page, 'GET', note.id)).content).toBe(reviewBefore);
+
+  // The detail panel opens from a header; on the web it is read-only.
+  const panel = page.locator('project-okr-panel');
+  await group('降低核心流程错误率')
+    .locator('project-okr-result-summary .open-btn')
+    .click();
+  await expect(panel).toContainText('降低核心流程错误率');
+  await expect(panel).toContainText('Unverified');
+  await expect(panel.locator('.more-btn')).toHaveCount(0);
+  await expect(panel.locator('form')).toHaveCount(0);
+  await expect(page.locator('project-okr-add-bar form')).toHaveCount(0);
+  await page.locator('project-okr-view-header button').click();
+  await expect(panel).toContainText('提高核心流程的可靠性');
+
+  // The choice is this device's view state and survives a reload, as do the links.
   await page.reload();
   await workViewPage.waitForTaskList();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  await expect(group('降低核心流程错误率')).toContainText('Fix flaky login test');
+  await expect(taskIn('备份恢复通过验收', 'Update onboarding copy')).toBeVisible();
+  await expect(taskIn('No key result', 'Fix flaky login test')).toBeVisible();
 
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
