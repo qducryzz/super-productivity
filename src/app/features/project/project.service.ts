@@ -57,6 +57,16 @@ import { getDeadlineAutoPlanFields } from '../tasks/util/get-deadline-auto-plan-
 import { MenuTreeService } from '../menu-tree/menu-tree.service';
 import { selectMenuTreeProjectTree } from '../menu-tree/store/menu-tree.selectors';
 import { TaskTimeSyncService } from '../tasks/task-time-sync.service';
+import {
+  parseReview,
+  resetReviewProgress,
+} from '../../../../electron/shared-with-frontend/project-okr-format.mjs';
+
+interface CopiedReview {
+  noteId: string;
+  sourceProjectId: string | null;
+  krIds: ReadonlySet<string>;
+}
 
 export interface ProjectCompletionInfo {
   topLevelTasks: Task[];
@@ -506,8 +516,8 @@ export class ProjectService {
     const notesToCopy = template.noteIds
       .map((noteId) => noteState.entities[noteId])
       .filter((note): note is Note => !!note);
-    const newNoteIds = this._duplicateNotesToProject(notesToCopy, newProjectId);
-    this.update(newProjectId, { noteIds: newNoteIds });
+    const { noteIds, reviews } = this._duplicateNotesToProject(notesToCopy, newProjectId);
+    this.update(newProjectId, { noteIds });
 
     const sectionsMap = await firstValueFrom(
       this._store$.select(selectSectionsByContextIdMap),
@@ -515,8 +525,22 @@ export class ProjectService {
     const sectionsToCopy = sectionsMap.get(templateProjectId) ?? [];
 
     const taskIdMap = new Map<string, string>();
-    this._duplicateTasksToProject(parentTasks, newProjectId, false, taskState, taskIdMap);
-    this._duplicateTasksToProject(backlogTasks, newProjectId, true, taskState, taskIdMap);
+    this._duplicateTasksToProject(
+      parentTasks,
+      newProjectId,
+      false,
+      taskState,
+      taskIdMap,
+      reviews,
+    );
+    this._duplicateTasksToProject(
+      backlogTasks,
+      newProjectId,
+      true,
+      taskState,
+      taskIdMap,
+      reviews,
+    );
 
     this._duplicateSectionsToProject(sectionsToCopy, newProjectId, taskIdMap);
 
@@ -529,6 +553,7 @@ export class ProjectService {
     isBacklog: boolean,
     taskState: TaskState,
     taskIdMap: Map<string, string>,
+    reviews: ReadonlyMap<string, CopiedReview>,
   ): void {
     // For each parent task create a copy in the new project and then copy its subtasks
     for (const p of tasks) {
@@ -547,13 +572,21 @@ export class ProjectService {
         timeSpent,
         timeSpentOnDay,
         repeatCfgId,
+        okrRef,
         ...taskDataToCopy
       } = p;
       /* eslint-enable @typescript-eslint/no-unused-vars */
 
+      const review = okrRef && reviews.get(okrRef.noteId);
       const newParentTask = this._taskService.createNewTaskWithDefaults({
         title: p.title,
-        additional: taskDataToCopy,
+        additional:
+          okrRef &&
+          review &&
+          review.sourceProjectId === p.projectId &&
+          review.krIds.has(okrRef.krId)
+            ? { ...taskDataToCopy, okrRef: { noteId: review.noteId, krId: okrRef.krId } }
+            : taskDataToCopy,
         workContextType: WorkContextType.PROJECT,
         workContextId: newProjectId,
       });
@@ -588,6 +621,7 @@ export class ProjectService {
             timeSpent: _timeSpent,
             timeSpentOnDay: _timeSpentOnDay,
             repeatCfgId: _repeatCfgId,
+            okrRef: _okrRef,
             ...subTaskDataToCopy
           } = st;
           /* eslint-enable @typescript-eslint/no-unused-vars */
@@ -606,16 +640,35 @@ export class ProjectService {
     }
   }
 
-  private _duplicateNotesToProject(notes: Note[], newProjectId: string): string[] {
-    const newNoteIds: string[] = [];
+  private _duplicateNotesToProject(
+    notes: Note[],
+    newProjectId: string,
+  ): { noteIds: string[]; reviews: Map<string, CopiedReview> } {
+    const noteIds: string[] = [];
+    const reviews = new Map<string, CopiedReview>();
     for (const note of notes) {
       const newNoteId = nanoid();
-      newNoteIds.push(newNoteId);
+      noteIds.push(newNoteId);
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { id, projectId, isPinnedToToday, created, modified, ...noteToCopy } = note;
 
+      let content = note.content;
+      if (content.includes('<!-- sp-okr:v1 -->')) {
+        try {
+          const review = parseReview(content, { allowDraft: true });
+          content = resetReviewProgress(content, review);
+          reviews.set(note.id, {
+            noteId: newNoteId,
+            sourceProjectId: note.projectId,
+            krIds: new Set(review.keyResults.map(({ krId }) => krId)),
+          });
+        } catch {
+          // A malformed review is copied as an ordinary note without bindings.
+        }
+      }
       const newNote: Note = {
         ...noteToCopy,
+        content,
         id: newNoteId,
         projectId: newProjectId,
         isPinnedToToday: false,
@@ -624,7 +677,7 @@ export class ProjectService {
       };
       this._store$.dispatch(addNote({ note: newNote, isPreventFocus: true }));
     }
-    return newNoteIds;
+    return { noteIds, reviews };
   }
 
   private _duplicateSectionsToProject(

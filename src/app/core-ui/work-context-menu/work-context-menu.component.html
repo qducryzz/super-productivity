@@ -34,6 +34,16 @@
       </button>
     }
 
+    @if (isForProject) {
+      <button
+        mat-menu-item
+        (click)="openProjectOkr()"
+      >
+        <mat-icon>flag</mat-icon>
+        <span class="text">{{ T.F.NOTE.OKR.TITLE | translate }}</span>
+      </button>
+    }
+
     @if (contextId === TODAY_TAG_ID) {
       <button
         (click)="unplanAllTodayTasks()"

@@ -252,6 +252,15 @@
   }
 </div>
 
+@if (saveError(); as error) {
+  <div
+    class="callout callout--warning"
+    role="alert"
+  >
+    <p>{{ error | translate }}</p>
+  </div>
+}
+
 <div class="controls">
   <div class="left-buttons">
     @if (!isLiveMarkdown()) {
@@ -278,6 +287,15 @@
       </mat-button-toggle-group>
     }
   </div>
+
+  @if (saveError() && data.keepDraft) {
+    <button
+      (click)="closeKeepingDraft()"
+      mat-button
+    >
+      {{ T.F.NOTE.D_DRAFT_CONFLICT.KEEP_DRAFT | translate }}
+    </button>
+  }
 
   <button
     id="T-close-note"

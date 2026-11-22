@@ -1,0 +1,57 @@
+.field {
+  display: grid;
+  gap: var(--s-half);
+  margin-block: var(--s);
+  min-width: 0;
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+}
+
+.title-row,
+.task-row,
+.kr-actions,
+.metric-fields {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s);
+}
+
+.title-row {
+  justify-content: space-between;
+}
+
+.metric-fields .field {
+  flex: 1 1 6rem;
+}
+
+.kr,
+.kr-fields {
+  margin-block: var(--s2);
+  padding: var(--s);
+  border: 1px solid var(--divider-color);
+  border-radius: var(--card-border-radius);
+}
+
+.result {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  row-gap: var(--s);
+}
+
+.result dd {
+  color: var(--text-color);
+  margin: 0;
+}
+
+.remarks {
+  white-space: pre-wrap;
+}
+
+code {
+  overflow-wrap: anywhere;
+}

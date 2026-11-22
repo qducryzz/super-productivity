@@ -61,6 +61,28 @@ describe('buildLiveMarkdownRanges', () => {
     it('keeps fenced-code fences visible', () => {
       expect(hiddenText('```js\nlet a = 1\n```')).toEqual([]);
     });
+
+    it('hides complete standalone comments unless their lines are revealed', () => {
+      const src = 'Intro\n<!-- first -->\n<!-- second -->\nEnd';
+      expect(hiddenText(src)).toEqual(['<!-- first -->', '<!-- second -->']);
+      expect(hiddenText(src, [2])).toEqual(['<!-- second -->']);
+      expect(hiddenText(src, [2, 3])).toEqual([]);
+    });
+
+    it('keeps incomplete comments, multiline comments and fenced examples visible', () => {
+      for (const src of [
+        '<!-- unfinished',
+        '<!-- two\nlines -->',
+        '```\n<!-- example -->\n```',
+      ]) {
+        expect(hiddenText(src)).toEqual([]);
+      }
+    });
+
+    it('does not hide visible prose between or following comments on a line', () => {
+      expect(hiddenText('<!-- first --> visible <!-- second -->')).toEqual([]);
+      expect(hiddenText('<!-- first --> visible')).toEqual([]);
+    });
   });
 
   describe('revealing the caret line', () => {

@@ -28,6 +28,7 @@ const OPTIONAL_TASK_FIELDS = Object.keys({
   updated: true,
   doneOn: true,
   wontDoOn: true,
+  okrRef: true,
   parentId: true,
   remindAt: true,
   repeatCfgId: true,
@@ -54,9 +55,10 @@ const OPTIONAL_TASK_FIELDS = Object.keys({
 
 /**
  * Optional fields added after v19.2.0. Snapshots from released clients don't
- * list them in `clearedFields`, so they're cleared but not required below.
+ * list them in `clearedFields`, so their omission is valid in detection.
+ * The producer may still emit a clear where the field's semantics permit it.
  */
-const OPTIONAL_TASK_FIELDS_AFTER_V19_2 = new Set(['wontDoOn']);
+const OPTIONAL_TASK_FIELDS_AFTER_V19_2 = new Set(['wontDoOn', 'okrRef']);
 
 /** Resolution rows are inspected by their keys only, never merged by value. */
 export const isTimelessTaskPatch = (op: Operation, entityId: string): boolean => {
@@ -150,7 +152,9 @@ export const preserveTaskSnapshotTime = (
   const actionPayload = { ...payload.actionPayload };
   for (const field of SYNC_TIME_SPENT_FIELDS) delete actionPayload[field];
   const clearedFields = OPTIONAL_TASK_FIELDS.filter(
-    (field) => actionPayload[field] === undefined,
+    // A missing OKR reference can be a snapshot from a client predating the
+    // field. A current client explicitly unlinks with a null in actionPayload.
+    (field) => field !== 'okrRef' && actionPayload[field] === undefined,
   );
   return {
     ...op,

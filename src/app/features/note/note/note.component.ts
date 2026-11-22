@@ -199,6 +199,8 @@ export class NoteComponent implements OnChanges {
     this._openingNoteIds.add(note.id);
     try {
       let contentToOpen = note.content;
+      let draftBaseContent = note.content;
+      let reviewedConflict = false;
       const draft = this._localDraftService.loadDraft('NOTE', note.id);
       if (draft) {
         const action = getDraftOpenAction(draft, note.content);
@@ -228,6 +230,8 @@ export class NoteComponent implements OnChanges {
           );
           if (isReviewDraft === true) {
             contentToOpen = draft.content;
+            draftBaseContent = draft.baseContent;
+            reviewedConflict = true;
           } else if (isReviewDraft === false) {
             // The user explicitly chose the saved version over the draft.
             this._localDraftService.clearDraft('NOTE', note.id);
@@ -244,57 +248,61 @@ export class NoteComponent implements OnChanges {
       // underneath it (e.g. through sync), the captured snapshot is stale and
       // dispatching its content on close would revert the newer content.
       const current = this.note;
-      if (!current || current.id !== note.id || current.content !== note.content) {
+      if (
+        !current ||
+        current.id !== note.id ||
+        current.content !== note.content ||
+        current.projectId !== note.projectId
+      ) {
         return;
       }
 
+      // Both editing surfaces work with LF, including for a note whose stored
+      // Markdown uses CRLF. Retain the stored convention during user edits.
+      const usesCrLf =
+        note.content.includes('\r\n') && !/(?<!\r)\n|\r(?!\n)/.test(note.content);
+      const forEditor = (content: string): string =>
+        usesCrLf ? content.replaceAll('\r\n', '\n') : content;
+      const forNote = (content: string): string =>
+        usesCrLf ? content.replace(/\r?\n/g, '\r\n') : content;
+      const checkpoint = (content: string): boolean =>
+        this._localDraftService.saveDraft({
+          entityType: 'NOTE',
+          entityId: note.id,
+          content: forNote(content),
+          baseContent: draftBaseContent,
+        });
       // Saves-and-closes on a navigation (resize across the mobile breakpoint,
       // Android back) instead of dropping the edit — see openFullscreenMarkdownDialog
       // (#8434).
       const dialogRef = openFullscreenMarkdownDialog(this._matDialog, this._location, {
-        content: contentToOpen,
-        ...(contentToOpen !== note.content ? { originalContent: note.content } : {}),
+        content: forEditor(contentToOpen),
+        ...(contentToOpen !== note.content
+          ? { originalContent: forEditor(note.content) }
+          : {}),
+        ...(reviewedConflict ? { saveOnNavigation: false } : {}),
+        keepDraft: checkpoint,
+        save: (content) => {
+          const { status } = this._noteService.saveContentIfCurrent(
+            note.id,
+            { content: note.content, projectId: note.projectId },
+            content === '' ? null : forNote(content),
+          );
+          if (status === 'saved') {
+            return undefined;
+          }
+          const kept = checkpoint(content);
+          return kept
+            ? T.F.NOTE.D_DRAFT_CONFLICT.SAVE_CONFLICT
+            : T.F.NOTE.D_DRAFT_CONFLICT.DRAFT_NOT_STORED;
+        },
       });
       // Checkpoint the editor contents locally so they survive a crash.
-      const contentChangedSub = dialogRef.componentInstance.contentChanged.subscribe(
-        (content) => {
-          this._localDraftService.saveDraft({
-            entityType: 'NOTE',
-            entityId: note.id,
-            content,
-            baseContent: note.content,
-          });
-        },
-      );
-      dialogRef.afterClosed().subscribe(async (res) => {
+      const contentChangedSub =
+        dialogRef.componentInstance.contentChanged.subscribe(checkpoint);
+      dialogRef.afterClosed().subscribe((res) => {
         contentChangedSub.unsubscribe();
-        if (!this.note) {
-          throw new Error('No note');
-        }
-        // This removes the project note if the note is made empty and saved by the user.
-        if (res?.action === 'DELETE') {
-          this._noteService.remove(this.note);
-          this._localDraftService.clearDraft('NOTE', note.id);
-          // This updates the note, when the user clicks the "Save" button.
-        } else if (typeof res === 'string') {
-          this._noteService.update(note.id, { content: res });
-          // The dispatch is synchronous, so the store already holds the text;
-          // the draft is consumed. (Should the async op-log write behind the
-          // dispatch fail AND the app crash, the text is lost with the draft —
-          // an accepted double-failure window; every ordinary crash is covered
-          // by the draft staying alive until this very line.)
-          //
-          // Unless the note vanished while the editor was open (deleted on
-          // another device, synced here): updateOne drops the update for a
-          // missing entity and NOTE has no recreate fallback, so the draft is
-          // then the only surviving copy — keep it.
-          const { entities } = await firstValueFrom(this._noteService.state$);
-          if (entities[note.id]) {
-            this._localDraftService.clearDraft('NOTE', note.id);
-          }
-        } else if (res?.action === 'DISCARD') {
-          // Confirmed by the user in the dialog. Any other result (undefined
-          // from a force-close/disposal) leaves the draft for crash recovery.
+        if (res?.action === 'SAVED' || res?.action === 'DISCARD') {
           this._localDraftService.clearDraft('NOTE', note.id);
         }
       });

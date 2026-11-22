@@ -30,6 +30,7 @@ interface UpdateNoteFields {
   content?: string;
   projectId?: string;
   isPinnedToToday?: boolean;
+  expected?: Pick<Note, 'content' | 'projectId'>;
 }
 
 /** Only these fields may be set on a note through the REST API. */
@@ -38,6 +39,7 @@ const WRITABLE_KEYS: ReadonlySet<string> = new Set([
   'projectId',
   'isPinnedToToday',
 ]);
+const UPDATE_KEYS: ReadonlySet<string> = new Set([...WRITABLE_KEYS, 'expected']);
 
 const getQueryParam = (
   query: Record<string, string | string[]>,
@@ -161,14 +163,44 @@ export class LocalRestApiNoteRoutesService implements LocalRestApiFeatureRoutes 
     const parsed = parseLocalRestApiBody(
       requestId,
       body,
-      WRITABLE_KEYS,
-      (b) => typia.validate<UpdateNoteFields>(b),
+      UPDATE_KEYS,
+      (b) => typia.validateEquals<UpdateNoteFields>(b),
       'note',
     );
     if (!parsed.ok) {
       return parsed.response;
     }
-    const { projectId, ...rest } = parsed.value;
+    const { projectId, expected, ...rest } = parsed.value;
+    if (expected) {
+      if (
+        rest.content === undefined ||
+        projectId !== undefined ||
+        rest.isPinnedToToday !== undefined ||
+        expected.projectId === ''
+      ) {
+        return this._invalid(requestId, 'A conditional update requires content only');
+      }
+      const result = this._noteService.saveContentIfCurrent(
+        noteId,
+        expected,
+        rest.content,
+      );
+      switch (result.status) {
+        case 'saved':
+          return createSuccessResponse(requestId, 200, result.note);
+        case 'missing':
+          return this._noteNotFound(requestId);
+        case 'conflict':
+          return createErrorResponse(requestId, 409, 'NOTE_CONFLICT', 'Note changed');
+        case 'not_applied':
+          return createErrorResponse(
+            requestId,
+            503,
+            'NOTE_UPDATE_NOT_APPLIED',
+            'Note update did not apply',
+          );
+      }
+    }
 
     const note = await this._getNote(noteId);
     if (!note) {

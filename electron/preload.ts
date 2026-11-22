@@ -27,6 +27,7 @@ import {
 } from './shared-with-frontend/preload-api';
 import { createOneShotApiConsumer } from './shared-with-frontend/one-shot-api-consumer';
 import { CertTrustElectronApi } from './shared-with-frontend/cert-trust-hosts';
+import type { ProjectOkrMaintenanceResult } from './shared-with-frontend/project-okr-maintenance.model';
 
 let pluginNodeExecutionApiConsumed = false;
 
@@ -316,6 +317,8 @@ const ea: ElectronAPI = {
     _invoke(IPC.LOCAL_REST_API_GET_STATE) as Promise<LocalRestApiState>,
   setLocalRestApiEnabled: (isEnabled: boolean) =>
     _invoke(IPC.LOCAL_REST_API_SET_ENABLED, isEnabled) as Promise<LocalRestApiState>,
+  projectOkrMaintenance: (request) =>
+    _invoke(IPC.PROJECT_OKR_MAINTENANCE, request) as Promise<ProjectOkrMaintenanceResult>,
   getAssistantAccessState: () =>
     _invoke(IPC.ASSISTANT_ACCESS_GET_STATE) as Promise<AssistantAccessState>,
   setAssistantAccessEnabled: (isEnabled: boolean) =>

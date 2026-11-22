@@ -445,6 +445,11 @@ bootstrapApplication(AppComponent, {
       (window as unknown as { __e2eTestHelpers?: unknown }).__e2eTestHelpers = {
         store: storeRef,
         hydrationState: appRef.injector.get(m.HydrationStateService),
+        requestNote: (payload: Parameters<LocalRestApiNoteRoutesService['handle']>[0]) =>
+          appRef.injector
+            .get(LOCAL_REST_API_FEATURE_ROUTES)
+            .find((routes) => routes instanceof LocalRestApiNoteRoutesService)!
+            .handle(payload),
         flushPendingWrites: () =>
           appRef.injector.get(OperationWriteFlushService).flushPendingWrites(),
         compact: async () => {

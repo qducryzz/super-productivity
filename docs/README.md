@@ -60,6 +60,12 @@ not current behavior. Every active plan should start with:
 A plan for a user-facing interaction also includes a **Prior art** section →
 [feature review guide § Prior art](feature-review-guide.md#prior-art).
 
+- [Project OKR note and minimal update tool, v1](plans/2026-11-16-project-okr-note-v1.md)
+  — personal project review using project notes and conditional local REST updates.
+  The first implementation is undergoing acceptance checks.
+- [Project goals and results frontend](plans/2026-11-16-project-okr-frontend.md)
+  — desktop editing and maintenance controls, linked tasks, and compatibility checks.
+
 When implementation lands, move enduring contracts or limitations into a
 maintained guide, package README, code comment, or decision record, then delete
 the completed plan. Do not leave handover notes or “next steps” documents as

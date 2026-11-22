@@ -249,6 +249,18 @@ export const buildLiveMarkdownRanges = ({
       const line = doc.lineAt(from);
       const isRevealed = revealedLines.has(line.number);
 
+      // Keep standalone Markdown comments out of the rendered text. Only a
+      // complete single-line comment can be hidden with an inline decoration.
+      if (name === 'CommentBlock' && !isRevealed && to <= line.to) {
+        const text = doc.sliceString(from, to).trimEnd();
+        // Lezer can include ordinary text after a closer in the same node.
+        const closing = text.indexOf('-->');
+        if (closing !== -1 && closing + 3 === text.length) {
+          ranges.push({ from, to, type: 'hide' });
+          return false;
+        }
+      }
+
       const headingMatch = HEADING_NODE_RE.exec(name);
       if (headingMatch) {
         pushLineClass(from, `cm-md-h${headingMatch[1]}`);

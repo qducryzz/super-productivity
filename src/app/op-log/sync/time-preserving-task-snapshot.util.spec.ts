@@ -56,10 +56,43 @@ describe('source task snapshots preserve additive time', () => {
       lwwUpdateMode: 'patch',
       clearedFields: jasmine.arrayContaining(['notes', 'dueWithTime', 'remindAt']),
     });
-    const payload = actual.localWinOp.payload as { actionPayload: object };
+    const payload = actual.localWinOp.payload as {
+      actionPayload: object;
+      clearedFields: string[];
+    };
     expect('timeSpent' in payload.actionPayload).toBeFalse();
     expect('timeSpentOnDay' in payload.actionPayload).toBeFalse();
+    expect(payload.clearedFields).not.toContain('okrRef');
     expect(isTimePreservingTaskSnapshot(actual.localWinOp)).toBeTrue();
+  });
+
+  it('carries task review references and explicit unlinks as data in a time-preserving patch', () => {
+    for (const okrRef of [{ noteId: 'note', krId: 'KR-1' }, null]) {
+      const withReference = op({
+        ...snapshot,
+        payload: {
+          entityChanges: [],
+          actionPayload: {
+            ...DEFAULT_TASK,
+            id: 'task',
+            projectId: '',
+            okrRef,
+            timeSpent: 3000,
+          },
+          lwwUpdateMode: 'replace',
+        },
+      });
+      const [actual] = preserveTaskSnapshotTimes(
+        [{ ...resolution, localWinOp: withReference }],
+        [],
+      );
+      expect(actual.localWinOp.payload).toEqual(
+        jasmine.objectContaining({
+          lwwUpdateMode: 'patch',
+          actionPayload: jasmine.objectContaining({ okrRef }),
+        }),
+      );
+    }
   });
 
   // v19.2.0 builds snapshots before `wontDoOn` existed, so it isn't in their clears.

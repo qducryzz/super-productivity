@@ -6,13 +6,15 @@ import { EMPTY, Observable, of, Subject } from 'rxjs';
 import { NoteComponent } from './note.component';
 import { Note } from '../note.model';
 import { NoteService } from '../note.service';
-import { NoteState } from '../note.model';
 import { ProjectService } from '../../project/project.service';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { ClipboardImageService } from '../../../core/clipboard-image/clipboard-image.service';
 import { LocalDraft, LocalDraftService } from '../../../core/draft/local-draft.service';
 import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confirm.component';
-import { DialogFullscreenMarkdownComponent } from '../../../ui/dialog-fullscreen-markdown/dialog-fullscreen-markdown.component';
+import {
+  DialogFullscreenMarkdownComponent,
+  FullscreenMarkdownData,
+} from '../../../ui/dialog-fullscreen-markdown/dialog-fullscreen-markdown.component';
 
 describe('NoteComponent draft lifecycle', () => {
   let component: NoteComponent;
@@ -34,10 +36,12 @@ describe('NoteComponent draft lifecycle', () => {
     updatedAt: Date.now(),
   });
 
-  const getFullscreenDialogData = (): any =>
+  const getFullscreenDialogData = (): FullscreenMarkdownData | undefined =>
     matDialog.open.calls
       .allArgs()
-      .find((args) => args[0] === DialogFullscreenMarkdownComponent)?.[1]?.data;
+      .find((args) => args[0] === DialogFullscreenMarkdownComponent)?.[1]?.data as
+      | FullscreenMarkdownData
+      | undefined;
 
   const isFullscreenDialogOpened = (): boolean => getFullscreenDialogData() !== undefined;
 
@@ -57,14 +61,15 @@ describe('NoteComponent draft lifecycle', () => {
       };
     });
 
-    noteService = jasmine.createSpyObj('NoteService', ['update', 'remove']);
-    noteService.state$ = of({ entities: { [NOTE.id]: NOTE } } as unknown as NoteState);
+    noteService = jasmine.createSpyObj('NoteService', ['saveContentIfCurrent', 'remove']);
+    noteService.saveContentIfCurrent.and.returnValue({ status: 'saved', note: NOTE });
     localDraftService = jasmine.createSpyObj('LocalDraftService', [
       'loadDraft',
       'saveDraft',
       'clearDraft',
     ]);
     localDraftService.loadDraft.and.returnValue(undefined);
+    localDraftService.saveDraft.and.returnValue(true);
 
     const clipboardImageService = jasmine.createSpyObj('ClipboardImageService', [
       'resolveMarkdownImages',
@@ -96,15 +101,14 @@ describe('NoteComponent draft lifecycle', () => {
 
   const editFullscreen = (): Promise<void> => component.editFullscreen({} as MouseEvent);
 
-  // The save close-path awaits a store read before consuming the draft.
-  const flushCloseHandler = (): Promise<void> =>
-    new Promise((resolve) => setTimeout(resolve));
+  const save = (content: string): string | undefined =>
+    getFullscreenDialogData()?.save?.(content);
 
   describe('opening', () => {
     it('opens with the note content when no draft exists', async () => {
       await editFullscreen();
 
-      expect(getFullscreenDialogData()).toEqual({ content: NOTE.content });
+      expect(getFullscreenDialogData()?.content).toBe(NOTE.content);
       expect(localDraftService.clearDraft).not.toHaveBeenCalled();
     });
 
@@ -116,7 +120,7 @@ describe('NoteComponent draft lifecycle', () => {
       await editFullscreen();
 
       expect(localDraftService.clearDraft).toHaveBeenCalledWith('NOTE', NOTE.id);
-      expect(getFullscreenDialogData()).toEqual({ content: NOTE.content });
+      expect(getFullscreenDialogData()?.content).toBe(NOTE.content);
     });
 
     it('restores a crash draft into the editor when the note is unchanged, keeping the draft stored', async () => {
@@ -126,10 +130,12 @@ describe('NoteComponent draft lifecycle', () => {
 
       // originalContent keeps the discard confirmation anchored to the
       // persisted note content rather than the recovered draft.
-      expect(getFullscreenDialogData()).toEqual({
-        content: 'typed text',
-        originalContent: NOTE.content,
-      });
+      expect(getFullscreenDialogData()).toEqual(
+        jasmine.objectContaining({
+          content: 'typed text',
+          originalContent: NOTE.content,
+        }),
+      );
       // The draft must survive until the user saves or discards: clearing on
       // open would lose the text again on a second crash.
       expect(localDraftService.clearDraft).not.toHaveBeenCalled();
@@ -146,10 +152,13 @@ describe('NoteComponent draft lifecycle', () => {
 
       await editFullscreen();
 
-      expect(getFullscreenDialogData()).toEqual({
-        content: 'typed text',
-        originalContent: NOTE.content,
-      });
+      expect(getFullscreenDialogData()).toEqual(
+        jasmine.objectContaining({
+          content: 'typed text',
+          originalContent: NOTE.content,
+          saveOnNavigation: false,
+        }),
+      );
       expect(localDraftService.clearDraft).not.toHaveBeenCalled();
     });
 
@@ -159,7 +168,7 @@ describe('NoteComponent draft lifecycle', () => {
       await editFullscreen();
 
       expect(localDraftService.clearDraft).toHaveBeenCalledWith('NOTE', NOTE.id);
-      expect(getFullscreenDialogData()).toEqual({ content: NOTE.content });
+      expect(getFullscreenDialogData()?.content).toBe(NOTE.content);
     });
 
     it('keeps the draft and does not open the editor when the prompt is dismissed', async () => {
@@ -229,30 +238,31 @@ describe('NoteComponent draft lifecycle', () => {
   });
 
   describe('closing', () => {
-    it('updates the note and clears the draft on save', async () => {
+    it('saves against the opening baseline before closing and then clears the draft', async () => {
       await editFullscreen();
 
-      afterClosed$.next('final text');
-      await flushCloseHandler();
-
-      expect(noteService.update).toHaveBeenCalledWith(NOTE.id, {
-        content: 'final text',
-      });
+      expect(save('final text')).toBeUndefined();
+      expect(noteService.saveContentIfCurrent).toHaveBeenCalledOnceWith(
+        NOTE.id,
+        { content: NOTE.content, projectId: NOTE.projectId },
+        'final text',
+      );
+      expect(localDraftService.clearDraft).not.toHaveBeenCalled();
+      afterClosed$.next({ action: 'SAVED' });
       expect(localDraftService.clearDraft).toHaveBeenCalledWith('NOTE', NOTE.id);
     });
 
-    it('keeps the draft when the note no longer exists after the save dispatch', async () => {
-      // Deleted on another device (and synced here) while the editor was
-      // open: updateOne drops the update for a missing entity and NOTE has no
-      // recreate fallback, so the draft is the only surviving copy.
-      noteService.state$ = of({ entities: {} } as unknown as NoteState);
+    it('checkpoints the latest version and refuses to close if the note disappeared', async () => {
+      noteService.saveContentIfCurrent.and.returnValue({ status: 'missing' });
       await editFullscreen();
-      contentChanged$.next('typed so far');
 
-      afterClosed$.next('typed so far');
-      await flushCloseHandler();
-
-      expect(noteService.update).toHaveBeenCalled();
+      expect(save('latest text')).toBeTruthy();
+      expect(localDraftService.saveDraft).toHaveBeenCalledOnceWith({
+        entityType: 'NOTE',
+        entityId: NOTE.id,
+        content: 'latest text',
+        baseContent: NOTE.content,
+      });
       expect(localDraftService.clearDraft).not.toHaveBeenCalled();
     });
 
@@ -261,7 +271,7 @@ describe('NoteComponent draft lifecycle', () => {
 
       afterClosed$.next({ action: 'DISCARD' });
 
-      expect(noteService.update).not.toHaveBeenCalled();
+      expect(noteService.saveContentIfCurrent).not.toHaveBeenCalled();
       expect(localDraftService.clearDraft).toHaveBeenCalledWith('NOTE', NOTE.id);
     });
 
@@ -273,16 +283,20 @@ describe('NoteComponent draft lifecycle', () => {
 
       afterClosed$.next(undefined);
 
-      expect(noteService.update).not.toHaveBeenCalled();
+      expect(noteService.saveContentIfCurrent).not.toHaveBeenCalled();
       expect(localDraftService.clearDraft).not.toHaveBeenCalled();
     });
 
     it('removes the note and clears the draft when the note was emptied and saved', async () => {
       await editFullscreen();
 
-      afterClosed$.next({ action: 'DELETE' });
-
-      expect(noteService.remove).toHaveBeenCalled();
+      expect(save('')).toBeUndefined();
+      expect(noteService.saveContentIfCurrent).toHaveBeenCalledOnceWith(
+        NOTE.id,
+        { content: NOTE.content, projectId: NOTE.projectId },
+        null,
+      );
+      afterClosed$.next({ action: 'SAVED' });
       expect(localDraftService.clearDraft).toHaveBeenCalledWith('NOTE', NOTE.id);
     });
   });

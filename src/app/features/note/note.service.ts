@@ -23,12 +23,18 @@ import { WorkContextService } from '../work-context/work-context.service';
 import { WorkContextType } from '../work-context/work-context.model';
 import { isInputElement } from '../../util/dom-element';
 
+type NoteContentBaseline = Pick<Note, 'content' | 'projectId'>;
+type ConditionalNoteSave =
+  | { status: 'saved'; note: Note | undefined }
+  | { status: 'missing' | 'conflict' | 'not_applied' };
+
 @Injectable({
   providedIn: 'root',
 })
 export class NoteService {
-  private _store$ = inject<Store<any>>(Store);
+  private _store$ = inject(Store);
   private _workContextService = inject(WorkContextService);
+  private readonly _state = this._store$.selectSignal(selectNoteFeatureState);
 
   notes$: Observable<Note[]> = this._store$.pipe(select(selectAllNotes));
   state$: Observable<NoteState> = this._store$.select(selectNoteFeatureState);
@@ -80,6 +86,46 @@ export class NoteService {
         },
       }),
     );
+  }
+
+  /**
+   * Accept a local editor or REST save against the current renderer state.
+   * A null content is the editor's explicit empty-note deletion path.
+   */
+  saveContentIfCurrent(
+    id: string,
+    expected: NoteContentBaseline,
+    content: string | null,
+  ): ConditionalNoteSave {
+    const current = this._getCurrentNote(id);
+    if (!current) {
+      return { status: 'missing' };
+    }
+    if (
+      current.content !== expected.content ||
+      current.projectId !== expected.projectId
+    ) {
+      return { status: 'conflict' };
+    }
+    if (content === current.content) {
+      return { status: 'saved', note: current };
+    }
+
+    // The comparison and existing action dispatch share one synchronous turn.
+    if (content === null) {
+      this.remove(current);
+    } else {
+      this.update(id, { content });
+    }
+    const saved = this._getCurrentNote(id);
+    return (content === null ? !saved : saved?.content === content)
+      ? { status: 'saved', note: saved }
+      : { status: 'not_applied' };
+  }
+
+  private _getCurrentNote(id: string): Note | undefined {
+    const { entities } = this._state();
+    return Object.hasOwn(entities, id) ? entities[id] : undefined;
   }
 
   updateOrder(ids: string[]): void {

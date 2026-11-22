@@ -27,5 +27,10 @@ for (const config of [
     assert.equal(includes('electron/ipc-handlers/app-control.js'), true);
     assert.equal(includes('electron/preload.js'), true);
     assert.equal(includes('.tmp/angular-dist/index.html'), true);
+    assert.equal(includes('electron/shared-with-frontend/project-okr-format.mjs'), true);
+    for (const file of ['config', 'format', 'local-rest', 'review', 'state']) {
+      assert.equal(includes(`tools/project-okr/${file}.mjs`), true);
+    }
+    assert.equal(includes('tools/project-okr/review.test.mjs'), false);
   });
 }

@@ -257,6 +257,30 @@ describe('lwwUpdateMetaReducer', () => {
       expect(updatedTask.notes).toBe('Keep this field');
     });
 
+    it('keeps an omitted review reference and applies explicit review links and unlinks', () => {
+      const initial = { noteId: 'note', krId: 'KR-1' };
+      const relinked = { noteId: 'note', krId: 'KR-2' };
+      let state = createMockState([{ okrRef: initial }]);
+      for (const [fields, expected] of [
+        [{}, initial],
+        [{ okrRef: relinked }, relinked],
+        [{ okrRef: null }, null],
+      ] as const) {
+        const patch = createLWWUpdateOp(
+          'TASK',
+          TASK_ID,
+          { id: TASK_ID, title: 'Merged title', ...fields },
+          'remote',
+          { remote: 1 },
+          1000,
+          'patch',
+        );
+        reducer(state, convertOpToAction(patch));
+        state = mockReducer.calls.mostRecent().args[0] as Partial<RootState>;
+        expect(state[TASK_FEATURE_NAME]?.entities[TASK_ID]?.okrRef).toEqual(expected);
+      }
+    });
+
     it('should strip the virtual TODAY tag from a replacement snapshot (#8990)', () => {
       // TODAY membership is derived from dueDay/dueWithTime and must never be
       // stored in tagIds (ARCHITECTURE-DECISIONS #2) — a legacy or corrupt

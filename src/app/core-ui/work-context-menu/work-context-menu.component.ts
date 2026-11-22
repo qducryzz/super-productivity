@@ -419,6 +419,19 @@ export class WorkContextMenuComponent implements OnInit, OnChanges {
     }
   }
 
+  async openProjectOkr(): Promise<void> {
+    const project = this._projectService.list().find(({ id }) => id === this.contextId);
+    if (!project) return;
+    const { ProjectOkrDialogComponent } =
+      await import('../../features/project-okr/project-okr-dialog.component');
+    this._matDialog.open(ProjectOkrDialogComponent, {
+      data: { projectId: project.id, title: project.title },
+      width: '44rem',
+      maxWidth: 'calc(100vw - 2rem)',
+      restoreFocus: true,
+    });
+  }
+
   addSection(): void {
     this._matDialog
       .open(DialogPromptComponent, {

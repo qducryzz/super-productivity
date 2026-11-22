@@ -72,6 +72,16 @@ import {
 type ViewMode = 'SPLIT' | 'PARSED' | 'TEXT_ONLY';
 const ALL_VIEW_MODES: ['SPLIT', 'PARSED', 'TEXT_ONLY'] = ['SPLIT', 'PARSED', 'TEXT_ONLY'];
 
+export interface FullscreenMarkdownData {
+  content: string;
+  taskId?: string;
+  originalContent?: string;
+  saveOnNavigation?: boolean;
+  /** Persists before closing. An error key keeps the editor open. */
+  save?: (content: string) => string | undefined;
+  keepDraft?: (content: string) => boolean;
+}
+
 @Component({
   selector: 'dialog-fullscreen-markdown',
   templateUrl: './dialog-fullscreen-markdown.component.html',
@@ -100,11 +110,7 @@ export class DialogFullscreenMarkdownComponent implements OnInit, AfterViewInit 
   private readonly _dateService = inject(DateService);
   private readonly _globalConfigService = inject(GlobalConfigService);
   _matDialogRef = inject<MatDialogRef<DialogFullscreenMarkdownComponent>>(MatDialogRef);
-  data: {
-    content: string;
-    taskId?: string;
-    originalContent?: string;
-  } = inject(MAT_DIALOG_DATA) || { content: '' };
+  data: FullscreenMarkdownData = inject(MAT_DIALOG_DATA) || { content: '' };
   // Reference for the discard confirmation. `originalContent` wins when the
   // dialog is seeded with recovered draft content that differs from the
   // persisted entity content.
@@ -164,6 +170,7 @@ export class DialogFullscreenMarkdownComponent implements OnInit, AfterViewInit 
    * opposite of the Discard the user just clicked (#8982 review).
    */
   isDiscardConfirmOpen = false;
+  readonly saveError = signal<string | undefined>(undefined);
 
   constructor() {
     // Set initial content synchronously for immediate rendering
@@ -390,6 +397,14 @@ export class DialogFullscreenMarkdownComponent implements OnInit, AfterViewInit 
     this._matDialogRef.close({ action: 'DISCARD' });
   }
 
+  closeKeepingDraft(): void {
+    if (this.data.keepDraft?.(this.data.content)) {
+      this._matDialogRef.close();
+    } else {
+      this.saveError.set(T.F.NOTE.D_DRAFT_CONFLICT.DRAFT_NOT_STORED);
+    }
+  }
+
   close(isSkipSave: boolean = false): void {
     // When the "Discard" button is hit by the user, the note is closed without saving
     // (after confirmation if the content was modified). The explicit result lets
@@ -402,6 +417,12 @@ export class DialogFullscreenMarkdownComponent implements OnInit, AfterViewInit 
       // so confirming is the matching guard. _confirmDiscardIfNeeded no-ops when
       // nothing was modified, so an unmodified close still closes instantly.
       this._confirmDiscardIfNeeded(() => this.closeAfterConfirmedDiscard());
+    } else if (this.data.save) {
+      const error = this.data.save(this.data.content);
+      this.saveError.set(error);
+      if (!error) {
+        this._matDialogRef.close({ action: 'SAVED' });
+      }
       // When the note is made empty manually by the user and the "Save" button is hit, the note is automatically deleted instead of being left blank.
     } else if (!this.data?.content && this.data.content.trim().length < 1) {
       this._matDialogRef.close({ action: 'DELETE' });

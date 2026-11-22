@@ -26,9 +26,10 @@ import { MatOptionSelectionChange } from '@angular/material/core';
 import { AsyncPipe } from '@angular/common';
 import { Task } from '../../task.model';
 import { WorkContextService } from '../../../work-context/work-context.service';
-import { map, startWith, takeUntil, withLatestFrom } from 'rxjs/operators';
-import { Observable, Subject } from 'rxjs';
+import { map, startWith, switchMap, takeUntil, withLatestFrom } from 'rxjs/operators';
+import { Observable, of, Subject } from 'rxjs';
 import { ReactiveFormsModule } from '@angular/forms';
+import { toObservable } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import {
   selectStartableTasksActiveContextFirst,
@@ -66,6 +67,8 @@ export class SelectTaskMinimalComponent
   placeholder = input<string>();
   isIncludeDoneTasks = input<boolean>(false);
   isLimitToProject = input<boolean>(false);
+  readonly candidates = input<readonly Task[]>();
+  private readonly _candidates$ = toObservable(this.candidates);
 
   // Outputs
   taskSelected = output<Task>();
@@ -91,7 +94,7 @@ export class SelectTaskMinimalComponent
 
   ngOnInit(): void {
     // Use the same task selection logic as the original SelectTaskComponent
-    const tasks$: Observable<Task[]> = this.isLimitToProject()
+    const defaultTasks$: Observable<Task[]> = this.isLimitToProject()
       ? this.isIncludeDoneTasks()
         ? this._workContextService.trackableTasksForActiveContext$
         : this._workContextService.startableTasksForActiveContext$
@@ -100,6 +103,9 @@ export class SelectTaskMinimalComponent
         : this._store.select(selectStartableTasksActiveContextFirst);
 
     // Use FormControl value changes with withLatestFrom to match original behavior
+    const tasks$ = this._candidates$.pipe(
+      switchMap((candidates) => (candidates ? of(candidates) : defaultTasks$)),
+    );
     this.filteredTasks$ = this.taskSelectCtrl.valueChanges.pipe(
       startWith(''),
       withLatestFrom(tasks$),

@@ -30,6 +30,10 @@ import {
   AssistantAccessState,
 } from './shared-with-frontend/assistant-access.model';
 import { JiraElectronApi } from './shared-with-frontend/jira-request.model';
+import type {
+  ProjectOkrMaintenanceRequest,
+  ProjectOkrMaintenanceResult,
+} from './shared-with-frontend/project-okr-maintenance.model';
 
 export interface ElectronAPI {
   on(channel: string, listener: (...args: unknown[]) => void): void;
@@ -295,6 +299,9 @@ export interface ElectronAPI {
   regenerateLocalRestApiToken(): Promise<string>;
   getLocalRestApiState(): Promise<LocalRestApiState>;
   setLocalRestApiEnabled(isEnabled: boolean): Promise<LocalRestApiState>;
+  projectOkrMaintenance?(
+    request: ProjectOkrMaintenanceRequest,
+  ): Promise<ProjectOkrMaintenanceResult>;
   getAssistantAccessState(): Promise<AssistantAccessState>;
   setAssistantAccessEnabled(isEnabled: boolean): Promise<AssistantAccessState>;
   setAssistantAccessScopes(scopes: AssistantAccessScope[]): Promise<AssistantAccessState>;

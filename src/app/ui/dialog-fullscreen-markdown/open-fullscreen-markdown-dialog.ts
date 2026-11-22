@@ -5,15 +5,10 @@ import {
   MatDialogRef,
   MatDialogState,
 } from '@angular/material/dialog';
-import { DialogFullscreenMarkdownComponent } from './dialog-fullscreen-markdown.component';
-
-type FullscreenMarkdownData = {
-  content: string;
-  taskId?: string;
-  // Persisted content when `content` is a recovered draft — used as the
-  // reference for the discard confirmation.
-  originalContent?: string;
-};
+import {
+  DialogFullscreenMarkdownComponent,
+  FullscreenMarkdownData,
+} from './dialog-fullscreen-markdown.component';
 
 const FULLSCREEN_MARKDOWN_DIALOG_CONFIG: MatDialogConfig = {
   minWidth: '100vw',
@@ -36,9 +31,8 @@ const FULLSCREEN_MARKDOWN_DIALOG_CONFIG: MatDialogConfig = {
  * `afterClosed` and the caller persists it. The listener self-cleans when the
  * dialog closes.
  *
- * `closeOnNavigation: false` is owned here and is the reason the helper exists —
- * it is not overridable by callers. Callers keep their own `afterClosed()`
- * subscription for persistence.
+ * `closeOnNavigation: false` is owned here. A recovered conflicting draft can
+ * require an explicit save by opting out of saving on navigation.
  *
  * NOTE: `DialogAddNoteComponent` (a subclass) is intentionally NOT routed
  * through this helper: it drafts to sessionStorage (so it loses no data) and its
@@ -68,7 +62,8 @@ export const openFullscreenMarkdownDialog = (
     // MatDialog's default closeOnNavigation), leaving the editor open.
     if (
       dialogRef.getState() === MatDialogState.OPEN &&
-      !dialogRef.componentInstance.isDiscardConfirmOpen
+      !dialogRef.componentInstance.isDiscardConfirmOpen &&
+      data.saveOnNavigation !== false
     ) {
       dialogRef.componentInstance.close();
     }

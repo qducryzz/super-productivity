@@ -94,7 +94,7 @@ export class LocalDraftService {
     entityId: string;
     content: string;
     baseContent: string;
-  }): void {
+  }): boolean {
     try {
       const key = this._key(entityType, entityId);
       if (content.length + baseContent.length > DRAFT_MAX_CONTENT_LENGTH) {
@@ -102,14 +102,16 @@ export class LocalDraftService {
         // checkpointing stops, keeping it would offer long-outdated text on
         // the next open.
         localStorage.removeItem(key);
-        return;
+        return false;
       }
       const draft: LocalDraft = { content, baseContent, updatedAt: Date.now() };
       localStorage.setItem(key, JSON.stringify(draft));
-    } catch (e) {
+      return true;
+    } catch {
       // Quota exceeded is the realistic failure. A draft is best-effort, so
       // editing goes on without crash-safety rather than surfacing an error.
-      Log.err('LocalDraftService: Failed to save draft', e);
+      Log.err('LocalDraftService: Failed to save draft');
+      return false;
     }
   }
 

@@ -11,6 +11,16 @@
     [innerHtml]="data.message | translate: data.translateParams"
     class="content"
   ></div>
+  @if (data.details?.length) {
+    <ul>
+      @for (detail of data.details; track $index) {
+        <li>{{ detail }}</li>
+      }
+    </ul>
+  }
+  @if (data.reviewText) {
+    <pre style="white-space: pre-wrap">{{ data.reviewText }}</pre>
+  }
 </mat-dialog-content>
 
 @if (data.showDontShowAgain) {

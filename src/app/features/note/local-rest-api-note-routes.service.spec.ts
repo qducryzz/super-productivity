@@ -62,6 +62,7 @@ describe('LocalRestApiNoteRoutesService', () => {
   const expectNoDispatch = (): void => {
     expect(noteServiceMock.add).not.toHaveBeenCalled();
     expect(noteServiceMock.update).not.toHaveBeenCalled();
+    expect(noteServiceMock.saveContentIfCurrent).not.toHaveBeenCalled();
     expect(noteServiceMock.remove).not.toHaveBeenCalled();
     expect(noteServiceMock.moveToOtherProject).not.toHaveBeenCalled();
   };
@@ -75,7 +76,14 @@ describe('LocalRestApiNoteRoutesService', () => {
 
     noteServiceMock = jasmine.createSpyObj<NoteService>(
       'NoteService',
-      ['getByIdOnce$', 'add', 'update', 'remove', 'moveToOtherProject'],
+      [
+        'getByIdOnce$',
+        'add',
+        'update',
+        'remove',
+        'moveToOtherProject',
+        'saveContentIfCurrent',
+      ],
       { notes$ },
     );
     // Like the store's selectNoteById: throws for a missing id.
@@ -327,6 +335,42 @@ describe('LocalRestApiNoteRoutesService', () => {
   });
 
   describe('PATCH /notes/:id', () => {
+    it('rejects mixed or malformed conditional fields before invoking the note service', async () => {
+      const expected = { projectId: 'p1', content: 'Note n1' };
+      for (const body of [
+        { expected },
+        { content: 'Changed', expected: null },
+        { content: 'Changed', expected: { content: 'Note n1' } },
+        { content: 'Changed', expected: { ...expected, extra: true } },
+        { content: 'Changed', expected, projectId: 'p1' },
+        { content: 'Changed', expected, isPinnedToToday: false },
+      ]) {
+        const response = await handle(request('PATCH', '/notes/n1', body));
+        expect(response.status).toBe(400);
+        expect(errorCode(response)).toBe('INVALID_INPUT');
+      }
+      const create = await handle(
+        request('POST', '/notes', { content: 'Changed', projectId: 'p1', expected }),
+      );
+      expect(create.status).toBe(400);
+      expect(errorCode(create)).toBe('UNSUPPORTED_FIELD');
+      expectNoDispatch();
+    });
+
+    it('returns note conflict and missing without falling back to an ordinary write', async () => {
+      const body = {
+        content: 'Changed',
+        expected: { projectId: 'p1', content: 'Original' },
+      };
+      noteServiceMock.saveContentIfCurrent.and.returnValue({ status: 'conflict' });
+      const conflict = await handle(request('PATCH', '/notes/n1', body));
+      expect(conflict.status).toBe(409);
+      expect(errorCode(conflict)).toBe('NOTE_CONFLICT');
+      noteServiceMock.saveContentIfCurrent.and.returnValue({ status: 'missing' });
+      expect((await handle(request('PATCH', '/notes/missing', body))).status).toBe(404);
+      expect(noteServiceMock.update).not.toHaveBeenCalled();
+    });
+
     it('updates content and pin and returns the note', async () => {
       const response = await handle(
         request('PATCH', '/notes/n1', { content: 'Changed', isPinnedToToday: true }),

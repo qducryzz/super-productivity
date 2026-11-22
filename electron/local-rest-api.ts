@@ -222,7 +222,7 @@ const getQueryObject = (url: URL): Record<string, string | string[]> => {
   return query;
 };
 
-const forwardRequestToRenderer = async (
+export const forwardRequestToRenderer = async (
   payload: LocalRestApiRequestPayload,
   timeoutMs: number = LOCAL_REST_API_TIMEOUT_MS,
 ): Promise<LocalRestApiResponsePayload> => {
