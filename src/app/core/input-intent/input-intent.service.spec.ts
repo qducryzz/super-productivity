@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { InputIntentService, _inputIntentSignal } from './input-intent.service';
+import { deviceType } from 'detect-it';
 
 describe('InputIntentService', () => {
   beforeEach(() => {
@@ -19,6 +20,14 @@ describe('InputIntentService', () => {
   });
 
   it('should not modify body classes on non-hybrid device (test env is mouseOnly)', () => {
+    // The device type is read once at load from the real machine. On a
+    // touch-capable machine the service rightly sets classes, and this test
+    // then passed or failed with spec order (whether an earlier spec had set
+    // the same class), so it asserts only where its assumption holds.
+    if (deviceType !== 'mouseOnly') {
+      pending(`needs a mouse-only test machine; this one is "${deviceType}"`);
+      return;
+    }
     const beforeClasses = Array.from(document.body.classList);
     TestBed.configureTestingModule({});
     TestBed.inject(InputIntentService);
