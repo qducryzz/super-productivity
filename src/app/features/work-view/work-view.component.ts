@@ -85,7 +85,7 @@ import { ProjectOkrResultDetailComponent } from '../project-okr/project-okr-resu
 import { ProjectOkrViewHeaderComponent } from '../project-okr/project-okr-view-header.component';
 import { ProjectOkrAddTaskComponent } from '../project-okr/project-okr-add-task.component';
 import { ProjectOkrAddBarComponent } from '../project-okr/project-okr-add-bar.component';
-import { ProjectOkrGroupTitleComponent } from '../project-okr/project-okr-group-title.component';
+import { ProjectOkrPanelService } from '../project-okr/project-okr-panel.service';
 import { ScheduleCalendarMapEntry } from '../schedule/schedule.model';
 import { getLaterTodayCalendarEvents } from './get-later-today-calendar-events';
 import {
@@ -166,7 +166,6 @@ const INITIAL_CUSTOMIZED_UNDONE_TASKS: CustomizedUndoneTasks = { list: [] };
     ProjectOkrViewHeaderComponent,
     ProjectOkrAddTaskComponent,
     ProjectOkrAddBarComponent,
-    ProjectOkrGroupTitleComponent,
   ],
 })
 export class WorkViewComponent implements OnInit, OnDestroy {
@@ -178,6 +177,7 @@ export class WorkViewComponent implements OnInit, OnDestroy {
   layoutService = inject(LayoutService);
   sectionService = inject(SectionService);
   customizerService = inject(TaskViewCustomizerService);
+  private _okrPanel = inject(ProjectOkrPanelService);
   workContextService = inject(WorkContextService);
   private _activatedRoute = inject(ActivatedRoute);
   private _projectService = inject(ProjectService);
@@ -395,6 +395,11 @@ export class WorkViewComponent implements OnInit, OnDestroy {
   isShowTimeWorkedWithoutBreak: boolean = true;
   splitInputPos: number = 100;
   T: typeof T = T;
+
+  /** A key result's header opens its detail panel, as a task row opens task details. */
+  openKeyResult(projectId: string, krId: string): void {
+    this._okrPanel.open({ kind: 'keyResult', projectId, krId });
+  }
 
   // NOTE: not perfect but good enough for now
   isTriggerBacklogIconAni$: Observable<boolean> =

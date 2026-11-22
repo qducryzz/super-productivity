@@ -6,6 +6,7 @@ const { _electron: electron, expect } = require('@playwright/test');
 
 const appUrl = process.env.E2E_BASE_URL ?? 'http://localhost:4242';
 const tmp = path.resolve('.tmp');
+const isCapture = process.env.SP_OKR_E2E_CAPTURE === '1';
 
 async function run() {
   const workspace = await mkdtemp(path.join(tmp, 'project-okr-electron-'));
@@ -44,45 +45,122 @@ async function run() {
       }
     });
     await page.goto(`${appUrl}/#/project/INBOX_PROJECT/tasks`);
-    await page.locator('.project-settings-btn').click({ timeout: 60000 });
-    await page.getByRole('menuitem', { name: 'Goals and results' }).click();
+
     const dialog = page.locator('project-okr-dialog');
+    const panel = page.locator('project-okr-panel');
+    const confirmBox = page.locator('dialog-confirm');
+    const viewToggle = page.locator('.okr-view-btn');
+    const addBar = page.locator('project-okr-add-bar input');
+    const screenshots = path.join(tmp, 'okr-acceptance');
+    // In this narrow window an open side panel leaves the title bar no room for
+    // its buttons; close it as the panel's close or a task selection would.
+    const closePanel = async () => {
+      await page.evaluate(() =>
+        window.__e2eTestHelpers.store.dispatch({
+          type: '[Layout] Hide Non-Task Side Panel',
+        }),
+      );
+      await expect(panel).toHaveCount(0);
+    };
+    const openDialog = async () => {
+      if (await panel.count()) await closePanel();
+      await page.locator('.project-settings-btn').click({ timeout: 60000 });
+      await page.getByRole('menuitem', { name: 'Goals and results' }).click();
+      await expect(dialog).toBeVisible();
+    };
+    const closeDialog = async () => {
+      await dialog.getByRole('button', { name: 'Close' }).click();
+      await expect(dialog).toHaveCount(0);
+    };
+    const krGroup = (title) =>
+      page.locator('collapsible.task-section').filter({
+        has: page.locator('.collapsible-header', { hasText: title }),
+      });
+    // Clicking a key result's header opens its detail panel.
+    const openKr = async (title) => {
+      await krGroup(title).locator('.collapsible-title').click();
+      await expect(panel.locator('task-title')).toContainText(title);
+    };
+    // The definition is a list of `.prop` rows; the current result is the
+    // header's `.result` block. Both edit in place on click.
+    const panelRow = (label) => panel.locator('.prop').filter({ hasText: label });
+    const panelResult = panel.locator('.result');
+    const savePanel = () =>
+      panel.getByRole('button', { name: 'Save', exact: true }).click();
+    // A line in the add bar opens a draft; it saves once the missing field is filled.
+    const addKr = async (line, field, value) => {
+      await addBar.fill(line);
+      await addBar.press('Enter');
+      const input = panel.getByLabel(field);
+      await expect(input).toBeFocused();
+      await input.fill(value);
+      await savePanel();
+      await expect(panel.locator('.draft-title')).toHaveCount(0);
+    };
+    const removeKr = async (title) => {
+      await openKr(title);
+      await panel.locator('.more-btn').click();
+      await page.getByRole('menuitem', { name: 'Remove key result' }).click();
+      await confirmBox.getByRole('button', { name: 'Remove key result' }).click();
+      await expect(krGroup(title)).toHaveCount(0);
+    };
+    const getNote = (id) =>
+      page.evaluate(async (noteId) => {
+        const response = await window.__e2eTestHelpers.requestNote({
+          path: `/notes/${noteId}`,
+          query: {},
+          requestId: 'desktop-smoke',
+          method: 'GET',
+        });
+        return response.body.data;
+      }, id);
+
+    // Creating a review asks only for the goal, then shows the key-result
+    // view with the goal in the panel. The dialog has no edit modes left.
+    await openDialog();
     await dialog.getByRole('button', { name: 'Set goals and results' }).click();
     await dialog.getByLabel('Goal', { exact: true }).fill('A safer offline workflow');
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(viewToggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel.locator('task-title')).toContainText('A safer offline workflow');
+    await openDialog();
     await expect(
       dialog.getByText('Add a key result before allowing automatic maintenance.'),
     ).toBeVisible();
     await expect(
       dialog.getByRole('button', { name: 'Allow automatic maintenance' }),
     ).toHaveCount(0);
+    await expect(
+      dialog.getByRole('button', { name: 'Edit goal and definitions' }),
+    ).toHaveCount(0);
+    await closeDialog();
 
-    await dialog.getByRole('button', { name: 'Edit goal and definitions' }).click();
-    await dialog.getByRole('button', { name: 'Add key result' }).click();
-    await dialog.getByLabel('Key result name').fill('Improve success rate');
-    await dialog.getByLabel('Unit', { exact: true }).fill('%');
-    await dialog.getByLabel('Baseline', { exact: true }).fill('25');
-    await dialog.getByLabel('Target', { exact: true }).fill('80');
-    await dialog.getByLabel('How this is measured').fill('Offline reliability run');
-    await dialog.getByRole('button', { name: 'Add key result' }).click();
-    await dialog.getByLabel('Key result name').nth(1).fill('Backup restored');
-    await dialog.getByLabel('Result type').nth(1).selectOption('acceptance');
-    await dialog
-      .getByLabel('Acceptance criteria')
-      .fill('Restore matches the expected data');
-    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(dialog.getByText('Improve success rate')).toBeVisible();
+    await addKr(
+      'Improve success rate from 25% to 80%',
+      'How this is measured',
+      'Offline reliability run',
+    );
+    await addKr(
+      'Backup restored',
+      'Acceptance criteria',
+      'Restore matches the expected data',
+    );
+    await expect(krGroup('Improve success rate')).toBeVisible();
+    await expect(krGroup('Backup restored')).toBeVisible();
     assert.deepEqual(await readdir(bindings).catch(() => []), []);
+
+    // Automatic maintenance stays in the dialog.
+    await openDialog();
     await dialog.getByRole('button', { name: 'Allow automatic maintenance' }).click();
-    await page
-      .locator('dialog-confirm')
-      .getByRole('button', { name: 'Allow automatic maintenance' })
-      .click();
+    await confirmBox.getByRole('button', { name: 'Allow automatic maintenance' }).click();
     await expect(
       dialog.getByRole('button', { name: 'Pause automatic maintenance' }),
     ).toBeVisible();
     const [file] = await readdir(bindings);
-    const approved = JSON.parse(await readFile(path.join(bindings, file), 'utf8'));
+    const bindingFile = path.join(bindings, file);
+    const readBinding = async () => JSON.parse(await readFile(bindingFile, 'utf8'));
+    const approved = await readBinding();
     assert.equal(approved.projectId, 'INBOX_PROJECT');
     assert.match(approved.approved.definitionText, /A safer offline workflow/);
 
@@ -90,15 +168,7 @@ async function run() {
     // to confirm the outcome. The authoritative note still has the old text.
     const { digest, parseReview, replaceProgress } =
       await import('../../tools/project-okr/format.mjs');
-    const note = await page.evaluate(async (id) => {
-      const response = await window.__e2eTestHelpers.requestNote({
-        path: `/notes/${id}`,
-        query: {},
-        requestId: 'desktop-smoke',
-        method: 'GET',
-      });
-      return response.body.data;
-    }, approved.noteId);
+    const note = await getNote(approved.noteId);
     const parsed = parseReview(note.content);
     const proposed = {
       krId: parsed.keyResults[0].krId,
@@ -118,7 +188,6 @@ async function run() {
         updatedKrIds: replacement.updatedKrIds,
       },
     };
-    const bindingFile = path.join(bindings, file);
     await writeFile(bindingFile, JSON.stringify(pending));
     const unchecked = await page.evaluate(
       (current) =>
@@ -131,78 +200,77 @@ async function run() {
       note,
     );
     assert.deepEqual(unchecked, { status: 'blocked', reason: 'outcome_unknown' });
-    await dialog.getByRole('button', { name: 'Close' }).click();
-    await page.locator('.project-settings-btn').click();
-    await page.getByRole('menuitem', { name: 'Goals and results' }).click();
+    await closeDialog();
+    await openDialog();
     await dialog.getByRole('button', { name: 'Review the pending write' }).click();
-    const pendingDialog = page.locator('dialog-confirm');
     await expect(
-      pendingDialog.getByText('An earlier update could not be confirmed.', {
-        exact: false,
-      }),
+      confirmBox.getByText('An earlier update could not be confirmed.', { exact: false }),
     ).toBeVisible();
     await expect(
-      pendingDialog.getByText('A safer offline workflow', { exact: false }),
+      confirmBox.getByText('A safer offline workflow', { exact: false }),
     ).toBeVisible();
     pending.pending.snapshotId = randomUUID();
     await writeFile(bindingFile, JSON.stringify(pending));
-    await pendingDialog
-      .getByRole('button', { name: 'Accept these saved results' })
-      .click();
+    await confirmBox.getByRole('button', { name: 'Accept these saved results' }).click();
     await expect(
       dialog.getByRole('status').filter({ hasText: 'previous write is unresolved' }),
     ).toBeVisible();
-    assert.equal(
-      JSON.parse(await readFile(bindingFile, 'utf8')).pending.snapshotId,
-      pending.pending.snapshotId,
-    );
+    assert.equal((await readBinding()).pending.snapshotId, pending.pending.snapshotId);
     await dialog.getByRole('button', { name: 'Review the pending write' }).click();
-    await pendingDialog
-      .getByRole('button', { name: 'Accept these saved results' })
-      .click();
+    await confirmBox.getByRole('button', { name: 'Accept these saved results' }).click();
     await expect(
       dialog.getByRole('button', { name: 'Pause automatic maintenance' }),
     ).toBeVisible();
-    assert.equal(JSON.parse(await readFile(bindingFile, 'utf8')).pending, null);
+    assert.equal((await readBinding()).pending, null);
+    await closeDialog();
 
-    const initialNumeric = dialog
-      .locator('section')
-      .filter({ hasText: 'Improve success rate' });
-    await initialNumeric.getByText('Evidence and tasks').click();
-    await initialNumeric.getByRole('button', { name: 'Correct result' }).click();
-    await dialog.getByRole('button', { name: 'Reset to unverified' }).click();
-    await page
-      .locator('dialog-confirm')
-      .getByRole('button', { name: 'Reset to unverified' })
-      .click();
-    await expect
-      .poll(async () => JSON.parse(await readFile(bindingFile, 'utf8')).pause)
-      .toBe('manual_pause');
-    await expect(
-      dialog.getByRole('button', { name: 'Review and resume maintenance' }),
-    ).toBeVisible();
-    await dialog.getByRole('button', { name: 'Review and resume maintenance' }).click();
-    await page
-      .locator('dialog-confirm')
-      .getByRole('button', { name: 'Allow automatic maintenance' })
-      .click();
-    await expect(
-      dialog.getByRole('button', { name: 'Pause automatic maintenance' }),
-    ).toBeVisible();
+    const resumeMaintenance = async () => {
+      await openDialog();
+      await dialog.getByRole('button', { name: 'Review and resume maintenance' }).click();
+      await confirmBox
+        .getByRole('button', { name: 'Allow automatic maintenance' })
+        .click();
+      await expect(
+        dialog.getByRole('button', { name: 'Pause automatic maintenance' }),
+      ).toBeVisible();
+      await closeDialog();
+    };
 
-    // An explicit reset from an unverified baseline must still compare that
-    // baseline when a successful tool write arrives while confirmation is open.
-    const acceptanceSection = dialog
-      .locator('section')
-      .filter({ hasText: 'Backup restored' });
-    await acceptanceSection.getByText('Evidence and tasks').click();
-    await acceptanceSection.getByRole('button', { name: 'Correct result' }).click();
-    await dialog.getByRole('button', { name: 'Reset to unverified' }).click();
-    const verifiedByTool = replaceProgress(note.content, parsed, [
+    // Recording and resetting a result from the panel pause maintenance, as
+    // the dialog's corrections did. Accepting the unconfirmed write kept the
+    // saved note, so the result starts unverified and reset is offered only
+    // once there is a result.
+    await openKr('Improve success rate');
+    await expect(panelResult).toContainText('Unverified');
+    await panelResult.click();
+    await panel.getByLabel(/Current result/).fill('60');
+    await panel.getByLabel('Evidence name').fill('Verification');
+    await panel.getByLabel('Evidence reference').fill('run:60');
+    await panel.getByLabel('Explanation').fill('First measured run.');
+    await savePanel();
+    await expect(panelResult).toContainText('60 %');
+    await expect.poll(async () => (await readBinding()).pause).toBe('manual_pause');
+    await expect(panel).toContainText('Maintenance paused');
+    await panel.locator('.more-btn').click();
+    await page.getByRole('menuitem', { name: 'Reset to unverified' }).click();
+    await confirmBox.getByRole('button', { name: 'Reset to unverified' }).click();
+    await expect(panelResult).toContainText('Unverified');
+    assert.equal((await readBinding()).pause, 'manual_pause');
+    await resumeMaintenance();
+
+    // A tool write lands while a result is being recorded: the panel's save is
+    // refused against the note it started from, and the typed values stay.
+    await openKr('Backup restored');
+    await panelResult.click();
+    await panel.getByLabel('Evidence name').fill('Manual check');
+    const beforeTool = await getNote(approved.noteId);
+    const parsedBefore = parseReview(beforeTool.content);
+    const verifiedByTool = replaceProgress(beforeTool.content, parsedBefore, [
       {
         ...proposed,
-        krId: parsed.keyResults[1].krId,
+        krId: parsedBefore.keyResults[1].krId,
         observation: { status: 'met' },
+        verifiedAt: new Date().toISOString(),
       },
     ]).candidate;
     const updatedByTool = await page.evaluate(
@@ -210,67 +278,42 @@ async function run() {
         window.__e2eTestHelpers.requestNote({
           path: `/notes/${current.id}`,
           query: {},
-          requestId: 'desktop-reset-race',
+          requestId: 'desktop-record-race',
           method: 'PATCH',
           body: {
             content,
             expected: { content: current.content, projectId: current.projectId },
           },
         }),
-      { current: note, content: verifiedByTool },
+      { current: beforeTool, content: verifiedByTool },
     );
     assert.equal(updatedByTool.status, 200);
-    await page
-      .locator('dialog-confirm')
-      .getByRole('button', { name: 'Reset to unverified' })
-      .click();
+    await panel.getByLabel('Evidence reference').fill('check:1');
+    await panel.getByLabel('Explanation').fill('Checked by hand.');
+    await savePanel();
     await expect(
-      dialog.getByRole('status').filter({ hasText: 'The saved note changed' }),
+      panel.getByRole('status').filter({ hasText: 'The saved note changed' }),
     ).toBeVisible();
-    await expect(dialog.getByLabel('Current result')).toBeVisible();
-    assert.equal(JSON.parse(await readFile(bindingFile, 'utf8')).pause, 'manual_pause');
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(panel.getByLabel('Evidence name')).toHaveValue('Manual check');
+    assert.equal((await readBinding()).pause, 'manual_pause');
+    await panel.getByRole('button', { name: 'Cancel' }).click();
+    await expect(panelResult).toContainText('Met');
 
-    const numeric = dialog.locator('section').filter({ hasText: 'Improve success rate' });
-    await numeric.getByText('Evidence and tasks').click();
-    await numeric.getByRole('button', { name: 'Correct result' }).click();
-    await dialog.getByLabel('Current result').fill('76');
-    await dialog.getByLabel('Evidence name').fill('Run result');
-    await dialog.getByLabel('Evidence reference').fill('run:76');
-    await dialog.getByLabel('Explanation').fill('Verified the actual result.');
-    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(numeric.getByText('76 %', { exact: true })).toBeVisible();
-    await expect(
-      dialog.getByRole('button', { name: 'Review and resume maintenance' }),
-    ).toBeVisible();
-    assert.equal(
-      JSON.parse(await readFile(path.join(bindings, file), 'utf8')).pause,
-      'manual_pause',
-    );
-    await numeric.getByText('Evidence and tasks').click();
-    await expect(numeric.getByText('run:76', { exact: true })).toBeVisible();
-    await dialog.getByRole('button', { name: 'Review and resume maintenance' }).click();
-    await page
-      .locator('dialog-confirm')
-      .getByRole('button', { name: 'Allow automatic maintenance' })
-      .click();
-    await expect(
-      dialog.getByRole('button', { name: 'Pause automatic maintenance' }),
-    ).toBeVisible();
+    // Recording a verified result with evidence.
+    await openKr('Improve success rate');
+    await panelResult.click();
+    await panel.getByLabel(/Current result/).fill('76');
+    await panel.getByLabel('Evidence name').fill('Run result');
+    await panel.getByLabel('Evidence reference').fill('run:76');
+    await panel.getByLabel('Explanation').fill('Verified the actual result.');
+    await savePanel();
+    await expect(panelResult).toContainText('76 %');
+    assert.equal((await readBinding()).pause, 'manual_pause');
+    await expect(panel.getByText('run:76', { exact: true })).toBeVisible();
+    await resumeMaintenance();
 
-    // The project's own task list grouped by key result: adding under a key
-    // result and dragging across groups write only the tasks' links.
-    await dialog.getByRole('button', { name: 'Close' }).click();
-    const readNote = () =>
-      page.evaluate(async (id) => {
-        const response = await window.__e2eTestHelpers.requestNote({
-          path: `/notes/${id}`,
-          query: {},
-          requestId: 'desktop-key-result-view',
-          method: 'GET',
-        });
-        return response.body.data.content;
-      }, approved.noteId);
+    // Key-result view: adding under a key result and dragging across groups
+    // write only the tasks' links.
     const linkOf = (title) =>
       page.evaluate((taskTitle) => {
         let ref;
@@ -283,22 +326,12 @@ async function run() {
           .unsubscribe();
         return ref ?? null;
       }, title);
-    // A key result's title is projected into the header (it renames in place).
-    const krGroup = (title) =>
-      page.locator('collapsible.task-section').filter({
-        has: page.locator('.collapsible-header', { hasText: title }),
-      });
     const taskIn = (group, title) => group.locator('task').filter({ hasText: title });
-    const viewToggle = page.locator('.okr-view-btn');
-    const reviewBeforeView = await readNote();
-    await viewToggle.click();
-    await expect(viewToggle).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('project-okr-view-header')).toContainText(
-      'A safer offline workflow',
-    );
+    const readNote = async () => (await getNote(approved.noteId)).content;
     const successGroup = krGroup('Improve success rate');
     const restoreGroup = krGroup('Backup restored');
     await expect(successGroup).toContainText('76 %');
+    const reviewBeforeTasks = await readNote();
     const addTo = async (group, title) => {
       const field = group.getByLabel('Add task to this key result');
       await field.fill(title);
@@ -350,9 +383,8 @@ async function run() {
     await expect.poll(() => linkOf('Verify the restore drill')).toEqual(successRef);
     await expect(taskIn(successGroup, 'Verify the restore drill')).toBeVisible();
     await expect(taskIn(restoreGroup, 'Verify the restore drill')).toHaveCount(0);
-    assert.equal(await readNote(), reviewBeforeView);
-    if (process.env.SP_OKR_E2E_CAPTURE === '1') {
-      const screenshots = path.join(tmp, 'okr-acceptance');
+    assert.equal(await readNote(), reviewBeforeTasks);
+    if (isCapture) {
       await mkdir(screenshots, { recursive: true });
       await page.screenshot({
         animations: 'disabled',
@@ -360,82 +392,68 @@ async function run() {
       });
     }
 
-    // Editing like tasks, on a throwaway key result: add from the bar, finish
-    // the draft in the detail panel, rename in the list, edit the target,
-    // record a result, remove it. Each confirmed field is one note save.
-    const panel = page.locator('project-okr-panel');
-    const addBar = page.locator('project-okr-add-bar input');
+    // Editing a throwaway key result: rename in the panel header, edit the
+    // target, record a result, remove it. Each confirmed field is one save.
+    const beforeDraft = await readNote();
     await addBar.fill('Ship docs from 2 to 5 pages');
     await expect(page.locator('project-okr-add-bar')).toContainText('Numeric');
     await addBar.press('Enter');
     await expect(panel).toContainText('Draft');
     const measurement = panel.getByLabel('How this is measured');
     await expect(measurement).toBeFocused();
-    const beforeDraftSave = await readNote();
     await measurement.fill('Pages reviewed in the guide');
-    assert.equal(await readNote(), beforeDraftSave, 'a draft is not saved early');
-    await panel.getByRole('button', { name: 'Save', exact: true }).click();
-    const docsGroup = krGroup('Ship docs');
-    await expect(docsGroup).toBeVisible();
+    assert.equal(await readNote(), beforeDraft, 'a draft is not saved early');
+    await savePanel();
+    await expect(krGroup('Ship docs')).toBeVisible();
     await expect.poll(readNote).toContain('Pages reviewed in the guide');
 
-    await docsGroup.locator('project-okr-group-title task-title').click();
-    // While editing, the title is a textarea's value, not header text, so the
-    // group can no longer be found by its title; only one title edits at once.
-    const titleField = page.locator('project-okr-group-title textarea');
+    await panel.locator('task-title').click();
+    const titleField = panel.locator('task-title textarea');
     await titleField.fill('Ship the guide');
     await titleField.press('Enter');
     await expect.poll(readNote).toContain('Ship the guide');
     const guideGroup = krGroup('Ship the guide');
+    await expect(guideGroup).toBeVisible();
 
-    await guideGroup.locator('project-okr-result-summary .open-btn').click();
-    await expect(panel.locator('task-title')).toContainText('Ship the guide');
-    await panel.locator('task-detail-item').filter({ hasText: 'Target' }).click();
+    await panelRow('Target').click();
     await panel.getByLabel('Target', { exact: true }).fill('6');
-    await panel.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(panel).toContainText('≥ 6 pages');
+    await savePanel();
+    await expect(panelRow('Target')).toContainText('≥ 6 pages');
     await expect.poll(readNote).toContain('目标值：6');
 
-    await panel.locator('task-detail-item').filter({ hasText: 'Current result' }).click();
+    await panelResult.click();
     await panel.getByLabel(/Current result/).fill('3');
     await panel.getByLabel('Evidence name').fill('Guide review');
     await panel.getByLabel('Evidence reference').fill('doc:guide-1');
     await panel.getByLabel('Explanation').fill('Counted reviewed pages.');
-    await panel.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(panel).toContainText('3 pages');
-    await expect(panel).toContainText('Automatic maintenance is paused');
-
-    await panel.locator('.more-btn').click();
-    await page.getByRole('menuitem', { name: 'Remove key result' }).click();
-    await page
-      .locator('dialog-confirm')
-      .getByRole('button', { name: 'Remove key result' })
-      .click();
-    await expect(guideGroup).toHaveCount(0);
+    await savePanel();
+    await expect(panelResult).toContainText('3 pages');
+    await removeKr('Ship the guide');
     await expect.poll(readNote).not.toContain('Ship the guide');
-    if (process.env.SP_OKR_E2E_CAPTURE === '1') {
-      await successGroup.locator('project-okr-result-summary .open-btn').click();
+    if (isCapture) {
+      await openKr('Improve success rate');
       await page.screenshot({
         animations: 'disabled',
-        path: path.join(tmp, 'okr-acceptance', 'desktop-key-result-panel.png'),
+        path: path.join(screenshots, 'desktop-key-result-panel.png'),
       });
     }
-    // In this narrow window an open right panel leaves the title bar no room
-    // for its buttons; close it as the panel's close or a task selection would.
-    await page.evaluate(() =>
-      window.__e2eTestHelpers.store.dispatch({
-        type: '[Layout] Hide Non-Task Side Panel',
-      }),
-    );
-    await expect(panel).toHaveCount(0);
 
+    // The switch still toggles the list back and forth.
+    if (await panel.count()) await closePanel();
     await viewToggle.click();
     await expect(viewToggle).toHaveAttribute('aria-pressed', 'false');
     await expect(page.locator('project-okr-view-header')).toHaveCount(0);
+    await viewToggle.click();
+    await expect(viewToggle).toHaveAttribute('aria-pressed', 'true');
+    await resumeMaintenance();
 
-    await page.locator('.project-settings-btn').click();
-    await page.getByRole('menuitem', { name: 'Goals and results' }).click();
+    // Linking tasks stays in the dialog; removing key results moved to the panel.
+    await openDialog();
+    const numeric = dialog.locator('section').filter({ hasText: 'Improve success rate' });
     await numeric.getByText('Evidence and tasks').click();
+    await expect(numeric.getByRole('button', { name: 'Remove key result' })).toHaveCount(
+      0,
+    );
     await numeric.getByRole('button', { name: 'Link task' }).click();
     await numeric.getByLabel('New task title').fill('Run a new offline check');
     await numeric.getByRole('button', { name: 'Create linked task' }).click();
@@ -444,60 +462,53 @@ async function run() {
     ).toBeVisible();
     await numeric.getByRole('checkbox', { name: 'Run a new offline check' }).check();
     await expect(numeric.getByText('76 %', { exact: true })).toBeVisible();
-    if (process.env.SP_OKR_E2E_CAPTURE === '1') {
-      const screenshots = path.join(tmp, 'okr-acceptance');
-      await mkdir(screenshots, { recursive: true });
-      await dialog
-        .locator('mat-dialog-content')
-        .evaluate((content) => content.scrollTo(0, 0));
-      await page.screenshot({
-        animations: 'disabled',
-        path: path.join(screenshots, 'frontend-review-details.png'),
-      });
-      await numeric.getByText('Evidence and tasks').click();
+    if (isCapture) {
       await page.screenshot({
         animations: 'disabled',
         path: path.join(screenshots, 'frontend-review.png'),
       });
-      await numeric.getByText('Evidence and tasks').click();
     }
-    await numeric.getByRole('button', { name: 'Remove key result' }).click();
-    // The delete prompt replaces the task rows (and their checkboxes) a frame later.
+    await closeDialog();
+
+    // Removing a key result keeps its tasks unless the listed ones are confirmed.
+    await removeKr('Improve success rate');
+    await expect(confirmBox.getByText('Run a new offline check')).toBeVisible();
+    await confirmBox.getByRole('button', { name: 'Cancel' }).click();
     await expect(
-      dialog.getByText('Remove this key result and its recorded evidence?'),
+      panel.getByRole('status').filter({ hasText: 'The tasks were kept' }),
     ).toBeVisible();
-    await expect(dialog.getByRole('checkbox')).not.toBeChecked();
-    await dialog.getByRole('button', { name: 'Remove key result' }).click();
+    await openDialog();
     await expect(dialog.getByText('Inactive task links')).toBeVisible();
     await expect(dialog.getByText('Run a new offline check')).toBeVisible();
-
     const acceptance = dialog.locator('section').filter({ hasText: 'Backup restored' });
     await acceptance.getByText('Evidence and tasks').click();
     await acceptance.getByRole('button', { name: 'Link task' }).click();
     await acceptance.getByLabel('New task title').fill('An expendable task');
     await acceptance.getByRole('button', { name: 'Create linked task' }).click();
-    await acceptance.getByRole('button', { name: 'Remove key result' }).click();
     await expect(
-      dialog.getByText('Remove this key result and its recorded evidence?'),
+      acceptance.getByRole('button', { name: 'An expendable task' }),
     ).toBeVisible();
-    await dialog.getByRole('checkbox').check();
-    await dialog.getByRole('button', { name: 'Remove key result' }).click();
-    const deleteTasks = page.locator('dialog-confirm');
-    await expect(deleteTasks.getByText('An expendable task')).toBeVisible();
-    await expect(deleteTasks.getByText('Run a new offline check')).toHaveCount(0);
-    await deleteTasks.getByRole('button', { name: 'Delete', exact: true }).click();
+    await closeDialog();
+
+    await removeKr('Backup restored');
+    await expect(confirmBox.getByText('An expendable task')).toBeVisible();
+    await expect(confirmBox.getByText('Run a new offline check')).toHaveCount(0);
+    await confirmBox.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(page.locator('task').getByText('An expendable task')).toHaveCount(0);
+    await openDialog();
     await expect(
       dialog.getByText('Add a key result before allowing automatic maintenance.'),
     ).toBeVisible();
     await expect(dialog.getByText('Run a new offline check')).toBeVisible();
-    await expect(page.locator('task').getByText('An expendable task')).toHaveCount(0);
+    await closeDialog();
 
-    await dialog.getByRole('button', { name: 'Edit goal and definitions' }).click();
-    await dialog.getByRole('button', { name: 'Add key result' }).click();
-    await dialog.getByLabel('Key result name').fill('Protect existing work');
-    await dialog.getByLabel('Result type').selectOption('acceptance');
-    await dialog.getByLabel('Acceptance criteria').fill('Check family before deletion');
-    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    // A family that changes before the second confirmation is not deleted silently.
+    await addKr(
+      'Protect existing work',
+      'Acceptance criteria',
+      'Check family before deletion',
+    );
+    await openDialog();
     const protectedKr = dialog
       .locator('section')
       .filter({ hasText: 'Protect existing work' });
@@ -505,13 +516,12 @@ async function run() {
     await protectedKr.getByRole('button', { name: 'Link task' }).click();
     await protectedKr.getByLabel('New task title').fill('Family under review');
     await protectedKr.getByRole('button', { name: 'Create linked task' }).click();
-    await protectedKr.getByRole('button', { name: 'Remove key result' }).click();
     await expect(
-      dialog.getByText('Remove this key result and its recorded evidence?'),
+      protectedKr.getByRole('button', { name: 'Family under review' }),
     ).toBeVisible();
-    await dialog.getByRole('checkbox').check();
-    await dialog.getByRole('button', { name: 'Remove key result' }).click();
-    await expect(deleteTasks.getByText('Family under review')).toBeVisible();
+    await closeDialog();
+    await removeKr('Protect existing work');
+    await expect(confirmBox.getByText('Family under review')).toBeVisible();
     const childId = randomUUID();
     await page.evaluate((id) => {
       const { store } = window.__e2eTestHelpers;
@@ -541,9 +551,9 @@ async function run() {
         },
       });
     }, childId);
-    await deleteTasks.getByRole('button', { name: 'Delete', exact: true }).click();
+    await confirmBox.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(
-      dialog.getByRole('status').filter({ hasText: 'could not all be deleted' }),
+      panel.getByRole('status').filter({ hasText: 'could not all be deleted' }),
     ).toBeVisible();
     const family = await page.evaluate((id) => {
       const { store } = window.__e2eTestHelpers;
@@ -560,7 +570,6 @@ async function run() {
       return taskData;
     }, childId);
     assert.deepEqual(family, { child: 'Unlisted child', parent: 'Family under review' });
-    await dialog.getByRole('button', { name: 'Close' }).click();
     console.log('Desktop OKR smoke passed');
   } finally {
     await app?.close();

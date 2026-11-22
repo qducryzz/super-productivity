@@ -5,6 +5,7 @@ import {
   missingDraftFields,
   newKeyResultId,
   okrErrorMessage,
+  oneLine,
 } from './project-okr-draft.util';
 import { T } from '../../t.const';
 
@@ -71,6 +72,10 @@ describe('project-okr-draft.util', () => {
       acceptanceCriteria: 'Drill passes',
     };
     expect(definitionFromDraft(draftFromDefinition(definition))).toEqual(definition);
+  });
+
+  it('collapses whitespace and line breaks without touching letters', () => {
+    expect(oneLine('  A safer\n offline   workflow ')).toBe('A safer offline workflow');
   });
 
   it('creates distinct key-result ids', () => {

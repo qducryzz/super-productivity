@@ -1362,9 +1362,13 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     if (targetEl.closest('task-title')) {
       return;
     }
-    if (isTouchActive() && this.task().title.length) {
+    // A click on the row (outside the title text, which edits in place) opens
+    // the task's details, with mouse as with touch, like key results and the
+    // goal open theirs. Mouse users keep keyboard focus on the row.
+    if (this.task().title.length) {
       this.toggleShowDetailPanel(event);
-    } else {
+    }
+    if (!isTouchActive()) {
       this.focusSelf();
     }
   }

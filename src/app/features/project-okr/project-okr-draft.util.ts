@@ -42,7 +42,7 @@ export const draftFromDefinition = (definition: KrDefinition): KrDraft => ({
 });
 
 // Note lines hold one value each, so line breaks typed into a field become spaces.
-const oneLine = (value: string): string => value.replace(/\s+/g, ' ').trim();
+export const oneLine = (value: string): string => value.replace(/\s+/g, ' ').trim();
 
 /** Required fields still empty, in the order the panel asks for them. */
 export const missingDraftFields = (draft: KrDraft): KrDraftField[] => {

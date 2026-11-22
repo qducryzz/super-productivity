@@ -10,6 +10,7 @@ import {
 } from '../../../../electron/shared-with-frontend/project-okr-format.mjs';
 import { Note } from '../note/note.model';
 import { ProjectOkrService } from './project-okr.service';
+import { oneLine } from './project-okr-draft.util';
 
 /**
  * One field at a time, for the goals-and-results panel. Each method rewrites
@@ -25,7 +26,7 @@ export class ProjectOkrEditorService {
 
   renameGoal(baseline: Note, objective: string): Promise<string | undefined> {
     return this._saveDefinitions(baseline, (_, entries) => ({
-      objective: objective.replace(/\s+/g, ' ').trim(),
+      objective: oneLine(objective),
       entries,
     }));
   }

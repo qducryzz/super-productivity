@@ -165,6 +165,24 @@ describe('CollapsibleComponent', () => {
     expect(collapsible.isExpanded).toBe(false);
   });
 
+  it('with isToggleOnIconOnly, emits header clicks and folds only from the icon', () => {
+    const solo = TestBed.createComponent(CollapsibleComponent);
+    solo.componentRef.setInput('title', 'Solo');
+    solo.componentRef.setInput('isIconBefore', true);
+    solo.componentRef.setInput('isToggleOnIconOnly', true);
+    const clicks: MouseEvent[] = [];
+    solo.componentInstance.headerClick.subscribe((ev) => clicks.push(ev));
+    solo.detectChanges();
+    const host: HTMLElement = solo.nativeElement;
+    host.querySelector<HTMLElement>('.collapsible-title')!.click();
+    expect(clicks.length).toBe(1);
+    expect(solo.componentInstance.isExpanded).toBe(false);
+    host.querySelector<HTMLElement>('.collapsible-expand-icon')!.click();
+    expect(solo.componentInstance.isExpanded).toBe(true);
+    expect(clicks.length).toBe(1);
+    solo.destroy();
+  });
+
   it('shows a count after the title only when given, zero included', () => {
     const counts = fixture.debugElement
       .queryAll(By.css('.collapsible-count'))

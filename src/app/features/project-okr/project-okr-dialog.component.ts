@@ -22,13 +22,7 @@ import { firstValueFrom } from 'rxjs';
 import {
   parseReview,
   readReviewRemarks,
-  saveManualProgress,
   saveReviewDefinition,
-  saveReviewRemarks,
-  type KrDefinition,
-  type KrDefinitionEntry,
-  type KrProgress,
-  type KrUpdate,
 } from '../../../../electron/shared-with-frontend/project-okr-format.mjs';
 import type { ProjectOkrMaintenanceResult } from '../../../../electron/shared-with-frontend/project-okr-maintenance.model';
 import { T } from '../../t.const';
@@ -38,65 +32,16 @@ import { DialogViewArchivedTaskComponent } from '../tasks/dialog-view-archived-t
 import { SelectTaskMinimalComponent } from '../tasks/select-task/select-task-minimal/select-task-minimal.component';
 import { Task } from '../tasks/task.model';
 import { ProjectOkrService } from './project-okr.service';
+import { ProjectOkrPanelService } from './project-okr-panel.service';
+import { oneLine } from './project-okr-draft.util';
+import { TaskViewCustomizerService } from '../task-view-customizer/task-view-customizer.service';
 
-interface DraftKr {
-  krId: string;
-  title: string;
-  type: KrDefinition['type'];
-  unit: string;
-  baseline: number | null;
-  comparison: 'gte' | 'lte';
-  target: number | null;
-  measurement: string;
-  acceptanceCriteria: string;
-}
-
-const emptyKr = (krId: string): DraftKr => ({
-  krId,
-  title: '',
-  type: 'number',
-  unit: '',
-  baseline: null,
-  comparison: 'gte',
-  target: null,
-  measurement: '',
-  acceptanceCriteria: '',
-});
-
-const readKr = ({ krId, definition }: KrDefinitionEntry): DraftKr => ({
-  ...emptyKr(krId),
-  ...definition,
-});
-
-const writeKr = (row: DraftKr): KrDefinitionEntry => {
-  const title = row.title.trim();
-  if (row.type === 'acceptance') {
-    return {
-      krId: row.krId,
-      definition: {
-        title,
-        type: row.type,
-        acceptanceCriteria: row.acceptanceCriteria.trim(),
-      },
-    };
-  }
-  if (row.baseline === null || row.target === null) throw new Error('Missing metric');
-  return {
-    krId: row.krId,
-    definition: {
-      title,
-      type: row.type,
-      unit: row.unit.trim(),
-      baseline: row.baseline,
-      comparison: row.comparison,
-      target: row.target,
-      measurement: row.measurement.trim(),
-    },
-  };
-};
-
-type EditMode = 'definitions' | 'remarks' | 'progress' | 'delete' | null;
-type Kr = KrDefinitionEntry & { progress: KrProgress };
+/**
+ * Creating a review, automatic maintenance, task links and link history.
+ * Editing the goal and key results happens in the detail panel
+ * (`ProjectOkrPanelComponent`); this dialog only opens it.
+ */
+type EditMode = 'create' | null;
 
 @Component({
   selector: 'project-okr-dialog',
@@ -118,6 +63,8 @@ export class ProjectOkrDialogComponent {
   private readonly _dialog = inject(MatDialog);
   private readonly _ref = inject(MatDialogRef<ProjectOkrDialogComponent>);
   private readonly _reviews = inject(ProjectOkrService);
+  private readonly _panel = inject(ProjectOkrPanelService);
+  private readonly _customizer = inject(TaskViewCustomizerService);
   private _baseline?: Note;
 
   readonly data = inject<{ projectId: string; title: string }>(MAT_DIALOG_DATA);
@@ -175,22 +122,13 @@ export class ProjectOkrDialogComponent {
   readonly history = signal<{ archived: Task[]; deleted: Task[] } | undefined>(undefined);
   readonly dismissedDeleted = signal<string[]>([]);
   readonly editMode = signal<EditMode>(null);
-  readonly editingKr = signal<Kr | undefined>(undefined);
   readonly addingTaskTo = signal<string | undefined>(undefined);
   readonly maintenance = signal<ProjectOkrMaintenanceResult | undefined>(undefined);
   readonly busy = signal(false);
   readonly feedback = signal<string | undefined>(undefined);
 
   objectiveDraft = '';
-  krDraft: DraftKr[] = [];
-  remarksDraft = '';
-  valueDraft: number | null = null;
-  acceptanceDraft: 'met' | 'not_met' = 'met';
-  evidenceLabel = '';
-  evidenceRef = '';
-  explanation = '';
   taskTitle = '';
-  deleteTasks = false;
 
   constructor() {
     effect((onCleanup) => {
@@ -214,133 +152,40 @@ export class ProjectOkrDialogComponent {
     });
   }
 
-  editDefinitions(): void {
-    this._start('definitions');
-    this.objectiveDraft = this.review()?.objective ?? '';
-    this.krDraft = this.review()?.keyResults.map(readKr) ?? [];
+  startCreate(): void {
+    this._start('create');
+    this.objectiveDraft = '';
   }
 
-  addKr(): void {
-    const id = BigInt(`0x${crypto.randomUUID().replaceAll('-', '')}`) + 1n;
-    this.krDraft = [...this.krDraft, emptyKr(`KR-${id}`)];
-  }
-
-  removeDraftKr(krId: string): void {
-    this.krDraft = this.krDraft.filter((kr) => kr.krId !== krId);
-  }
-
-  async saveDefinitions(): Promise<void> {
+  /**
+   * Creates the review with its goal only, then shows the key-result view and
+   * the goal's detail panel, where key results are added.
+   */
+  async saveCreate(): Promise<void> {
+    const objective = oneLine(this.objectiveDraft);
+    if (!objective) return;
+    let content: string;
     try {
-      const candidate = saveReviewDefinition(
-        this._baseline?.content ?? null,
-        this.objectiveDraft.trim(),
-        this.krDraft.map(writeKr),
-      );
-      await this._save(candidate, candidate !== this._baseline?.content);
+      content = saveReviewDefinition(null, objective, []);
     } catch {
-      this.feedback.set(this.labels.INVALID_FIELDS);
-    }
-  }
-
-  editRemarks(): void {
-    this._start('remarks');
-    this.remarksDraft = this.parsedRemarks();
-  }
-
-  async saveRemarks(): Promise<void> {
-    const content = this._baseline?.content;
-    if (content === undefined) return;
-    try {
-      await this._save(
-        saveReviewRemarks(
-          content,
-          parseReview(content, { allowDraft: true }),
-          this.remarksDraft,
-        ),
-        false,
-      );
-    } catch {
-      this.feedback.set(this.labels.INVALID_FIELDS);
-    }
-  }
-
-  editProgress(kr: Kr): void {
-    this._start('progress');
-    this.editingKr.set(kr);
-    this.valueDraft = kr.progress.value ?? null;
-    this.acceptanceDraft = kr.progress.status === 'not_met' ? 'not_met' : 'met';
-    this.evidenceLabel = '';
-    this.evidenceRef = '';
-    this.explanation = '';
-  }
-
-  async saveProgress(reset: boolean): Promise<void> {
-    const kr = this.editingKr();
-    const content = this._baseline?.content;
-    if (!kr || content === undefined) return;
-    if (reset && !(await this._confirm(this.labels.CONFIRM_RESET, this.labels.RESET)))
-      return;
-    if (!reset && kr.definition.type === 'number' && this.valueDraft === null) {
       this.feedback.set(this.labels.INVALID_FIELDS);
       return;
     }
-    const update: KrUpdate | null = reset
-      ? null
-      : {
-          krId: kr.krId,
-          observation:
-            kr.definition.type === 'number'
-              ? { value: this.valueDraft! }
-              : { status: this.acceptanceDraft },
-          verifiedAt: new Date().toISOString(),
-          evidence: [{ label: this.evidenceLabel.trim(), ref: this.evidenceRef.trim() }],
-          explanation: this.explanation.trim(),
-        };
-    try {
-      await this._save(
-        saveManualProgress(content, parseReview(content), kr.krId, update),
-        true,
-      );
-    } catch {
-      this.feedback.set(this.labels.INVALID_FIELDS);
-    }
+    if (!(await this._save(content, false))) return;
+    if (!this._customizer.isGroupedByKeyResult())
+      this._customizer.toggleKeyResultGrouping();
+    this.openInPanel(null);
   }
 
-  confirmDeleteKr(kr: Kr): void {
-    this._start('delete');
-    this.editingKr.set(kr);
-    this.deleteTasks = false;
-  }
-
-  async deleteKr(): Promise<void> {
-    const kr = this.editingKr();
-    const baseline = this._baseline;
-    if (!kr || !baseline || this.busy()) return;
-    const review = parseReview(baseline.content);
-    const candidate = saveReviewDefinition(
-      baseline.content,
-      review.objective,
-      review.keyResults.filter(({ krId }) => krId !== kr.krId),
+  /** Closes the dialog and opens the goal (`null`) or a key result in the detail panel. */
+  openInPanel(krId: string | null): void {
+    const projectId = this.data.projectId;
+    this._panel.open(
+      krId === null
+        ? { kind: 'goal', projectId }
+        : { kind: 'keyResult', projectId, krId },
     );
-    const shouldDelete = this.deleteTasks;
-    if (!(await this._save(candidate, true)) || !shouldDelete) return;
-    const scope = this._reviews.deleteScope(this.data.projectId, baseline.id, kr.krId);
-    if (!scope.roots.length) {
-      this.feedback.set(this.labels.KR_DELETED_TASKS_RETAINED);
-      return;
-    }
-    const confirmed = await this._confirm(
-      this.labels.CONFIRM_TASK_DELETE,
-      this.T.G.DELETE,
-      scope.tasks.map((task) => (task.parentId ? `— ${task.title}` : task.title)),
-    );
-    if (!confirmed || !this._reviews.deleteConfirmedTasks(baseline, kr.krId, scope)) {
-      this.feedback.set(
-        confirmed
-          ? this.labels.TASK_DELETE_CHANGED
-          : this.labels.KR_DELETED_TASKS_RETAINED,
-      );
-    }
+    this._ref.close();
   }
 
   async changeMaintenance(allow: boolean): Promise<void> {

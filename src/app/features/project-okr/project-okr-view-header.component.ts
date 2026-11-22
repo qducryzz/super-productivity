@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  HostListener,
   inject,
   input,
 } from '@angular/core';
@@ -38,13 +39,13 @@ import { isKeyResultMet, type ProjectOkrView } from './project-okr-view.util';
     <button
       mat-button
       type="button"
-      (click)="openGoal()"
     >
       {{ (canManage ? T.G.EDIT : T.F.NOTE.OKR.OPEN_DETAILS) | translate }}
     </button>
   `,
   styles: `
     :host {
+      cursor: pointer;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -93,6 +94,9 @@ export class ProjectOkrViewHeaderComponent {
   );
   readonly T = T;
 
+  // The whole goal line opens the goal, as a task row opens task details;
+  // the button stays as the keyboard way in.
+  @HostListener('click')
   openGoal(): void {
     this._panel.open({ kind: 'goal', projectId: this.projectId() });
   }

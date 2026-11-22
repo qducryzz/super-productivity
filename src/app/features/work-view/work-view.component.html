@@ -171,7 +171,7 @@
                     group.keyResultId === undefined
                       ? (group.key | scheduledDateGroup: todayStr())
                       : group.keyResult
-                        ? ''
+                        ? group.keyResult.definition.title
                         : (T.F.TASK_VIEW.CUSTOMIZER.GROUP_NO_KEY_RESULT | translate)
                   "
                   [isIconBefore]="true"
@@ -180,16 +180,13 @@
                   "
                   (isExpandedChange)="customizerService.toggleGroupExpansion(group.key)"
                   [isGroup]="true"
+                  [isToggleOnIconOnly]="!!group.keyResult"
+                  (headerClick)="
+                    okrView &&
+                      group.keyResult &&
+                      openKeyResult(okrView.projectId, group.keyResult.krId)
+                  "
                 >
-                  <!-- A key result's title renames in place, so it is projected
-                       instead of passed as the collapsible's plain title. -->
-                  @if (okrView && group.keyResult) {
-                    <project-okr-group-title
-                      before-title
-                      [keyResult]="group.keyResult"
-                      [projectId]="okrView.projectId"
-                    ></project-okr-group-title>
-                  }
                   @if (okrView && group.keyResult) {
                     <project-okr-result-summary
                       actions

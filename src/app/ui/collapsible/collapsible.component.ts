@@ -62,6 +62,13 @@ export class CollapsibleComponent implements OnInit, OnDestroy {
   @HostBinding('class.isInline') @Input() isInline: boolean = false;
 
   readonly isExpandedChange = output<boolean>();
+  /**
+   * Header clicks open something else (e.g. a detail panel): a click outside
+   * the expand icon emits `headerClick` instead of toggling, so the icon is
+   * the click target for folding. Keyboard toggling is unchanged.
+   */
+  readonly isToggleOnIconOnly = input<boolean>(false);
+  readonly headerClick = output<MouseEvent>();
 
   private _cd = inject(ChangeDetectorRef);
   private _elementRef = inject(ElementRef);
@@ -91,6 +98,13 @@ export class CollapsibleComponent implements OnInit, OnDestroy {
     // (`preventDefault`) instead of stopping it, so document listeners, such
     // as an open add-task bar closing on a click outside, still see it.
     if (ev.defaultPrevented) {
+      return;
+    }
+    if (
+      this.isToggleOnIconOnly() &&
+      !(ev.target as HTMLElement | null)?.closest('.collapsible-expand-icon')
+    ) {
+      this.headerClick.emit(ev);
       return;
     }
     this.toggleExpand();

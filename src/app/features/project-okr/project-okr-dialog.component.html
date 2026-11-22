@@ -10,150 +10,27 @@
     <p role="alert">{{ labels.INVALID_NOTE | translate }}</p>
   } @else {
     @switch (editMode()) {
-      @case ('definitions') {
+      @case ('create') {
+        <!-- Only the goal: key results are added in the side panel's add bar. -->
         <label class="field">
           {{ labels.OBJECTIVE | translate }}
-          <input [(ngModel)]="objectiveDraft" />
-        </label>
-        @for (kr of krDraft; track kr.krId) {
-          <fieldset class="kr-fields">
-            <legend>{{ labels.KEY_RESULT | translate }}</legend>
-            <label class="field">
-              {{ labels.KR_TITLE | translate }}
-              <input [(ngModel)]="kr.title" />
-            </label>
-            <label class="field">
-              {{ labels.TYPE | translate }}
-              <select [(ngModel)]="kr.type">
-                <option value="number">{{ labels.NUMERIC | translate }}</option>
-                <option value="acceptance">{{ labels.ACCEPTANCE | translate }}</option>
-              </select>
-            </label>
-            @if (kr.type === 'number') {
-              <div class="metric-fields">
-                <label class="field">
-                  {{ labels.UNIT | translate }}
-                  <input [(ngModel)]="kr.unit" />
-                </label>
-                <label class="field">
-                  {{ labels.BASELINE | translate }}
-                  <input
-                    type="number"
-                    step="any"
-                    [(ngModel)]="kr.baseline"
-                  />
-                </label>
-                <label class="field">
-                  {{ labels.COMPARISON | translate }}
-                  <select [(ngModel)]="kr.comparison">
-                    <option value="gte">≥</option>
-                    <option value="lte">≤</option>
-                  </select>
-                </label>
-                <label class="field">
-                  {{ labels.TARGET | translate }}
-                  <input
-                    type="number"
-                    step="any"
-                    [(ngModel)]="kr.target"
-                  />
-                </label>
-              </div>
-              <label class="field">
-                {{ labels.MEASUREMENT | translate }}
-                <input [(ngModel)]="kr.measurement" />
-              </label>
-            } @else {
-              <label class="field">
-                {{ labels.CRITERIA | translate }}
-                <input [(ngModel)]="kr.acceptanceCriteria" />
-              </label>
-            }
-            @if (!review()?.progressSections?.has(kr.krId)) {
-              <button
-                mat-button
-                type="button"
-                (click)="removeDraftKr(kr.krId)"
-              >
-                {{ T.G.REMOVE | translate }}
-              </button>
-            }
-          </fieldset>
-        }
-        <button
-          mat-button
-          type="button"
-          (click)="addKr()"
-        >
-          {{ labels.ADD_KR | translate }}
-        </button>
-      }
-      @case ('remarks') {
-        <label class="field">
-          {{ labels.REMARKS | translate }}
-          <textarea
-            [(ngModel)]="remarksDraft"
-            rows="8"
-          ></textarea>
-        </label>
-      }
-      @case ('progress') {
-        <h3>{{ editingKr()?.definition?.title }}</h3>
-        @if (editingKr()?.definition?.type === 'number') {
-          <label class="field">
-            {{ labels.CURRENT_VALUE | translate }}
-            <input
-              type="number"
-              step="any"
-              [(ngModel)]="valueDraft"
-            />
-          </label>
-        } @else {
-          <label class="field">
-            {{ labels.CURRENT_VALUE | translate }}
-            <select [(ngModel)]="acceptanceDraft">
-              <option value="met">{{ labels.MET | translate }}</option>
-              <option value="not_met">{{ labels.NOT_MET | translate }}</option>
-            </select>
-          </label>
-        }
-        <label class="field">
-          {{ labels.EVIDENCE_LABEL | translate }}
-          <input [(ngModel)]="evidenceLabel" />
-        </label>
-        <label class="field">
-          {{ labels.EVIDENCE_REF | translate }}
-          <input [(ngModel)]="evidenceRef" />
-        </label>
-        <label class="field">
-          {{ labels.EXPLANATION | translate }}
-          <input [(ngModel)]="explanation" />
-        </label>
-      }
-      @case ('delete') {
-        <h3>{{ editingKr()?.definition?.title }}</h3>
-        <p>{{ labels.CONFIRM_DELETE_KR | translate }}</p>
-        <label>
           <input
-            type="checkbox"
-            [(ngModel)]="deleteTasks"
+            name="objective"
+            [(ngModel)]="objectiveDraft"
           />
-          {{ labels.REVIEW_TASK_DELETION | translate }}
         </label>
       }
       @default {
         @if (review(); as current) {
           <div class="title-row">
             <h3>{{ current.objective }}</h3>
-            @if (canManage) {
-              <button
-                mat-button
-                type="button"
-                (click)="editDefinitions()"
-              >
-                {{ labels.EDIT_DEFINITIONS | translate }}
-              </button>
-            }
+            <button
+              mat-button
+              type="button"
+              (click)="openInPanel(null)"
+            >
+              {{ labels.OPEN_IN_PANEL | translate }}
+            </button>
           </div>
           @for (kr of rows(); track kr.krId) {
             <section class="kr">
@@ -339,16 +216,9 @@
                     <button
                       mat-button
                       type="button"
-                      (click)="editProgress(kr)"
+                      (click)="openInPanel(kr.krId)"
                     >
-                      {{ labels.CORRECT_PROGRESS | translate }}
-                    </button>
-                    <button
-                      mat-button
-                      type="button"
-                      (click)="confirmDeleteKr(kr)"
-                    >
-                      {{ labels.DELETE_KR | translate }}
+                      {{ labels.OPEN_IN_PANEL | translate }}
                     </button>
                   </div>
                 }
@@ -376,15 +246,6 @@
           }
           <div class="title-row">
             <h4>{{ labels.REMARKS | translate }}</h4>
-            @if (canManage) {
-              <button
-                mat-button
-                type="button"
-                (click)="editRemarks()"
-              >
-                {{ labels.EDIT_REMARKS | translate }}
-              </button>
-            }
           </div>
           @if (parsedRemarks()) {
             <p class="remarks">{{ parsedRemarks() }}</p>
@@ -425,7 +286,7 @@
             <button
               mat-flat-button
               type="button"
-              (click)="editDefinitions()"
+              (click)="startCreate()"
             >
               {{ labels.CREATE_REVIEW | translate }}
             </button>
@@ -441,96 +302,32 @@
 </mat-dialog-content>
 
 <mat-dialog-actions align="end">
-  @switch (editMode()) {
-    @case ('definitions') {
-      <button
-        mat-button
-        type="button"
-        [disabled]="busy()"
-        (click)="cancelEdit()"
-      >
-        {{ T.G.CANCEL | translate }}
-      </button>
-      <button
-        mat-flat-button
-        type="button"
-        [disabled]="busy()"
-        (click)="saveDefinitions()"
-      >
-        {{ T.G.SAVE | translate }}
-      </button>
-    }
-    @case ('remarks') {
-      <button
-        mat-button
-        type="button"
-        [disabled]="busy()"
-        (click)="cancelEdit()"
-      >
-        {{ T.G.CANCEL | translate }}
-      </button>
-      <button
-        mat-flat-button
-        type="button"
-        [disabled]="busy()"
-        (click)="saveRemarks()"
-      >
-        {{ T.G.SAVE | translate }}
-      </button>
-    }
-    @case ('progress') {
-      <button
-        mat-button
-        type="button"
-        [disabled]="busy()"
-        (click)="saveProgress(true)"
-      >
-        {{ labels.RESET | translate }}
-      </button>
-      <button
-        mat-button
-        type="button"
-        [disabled]="busy()"
-        (click)="cancelEdit()"
-      >
-        {{ T.G.CANCEL | translate }}
-      </button>
-      <button
-        mat-flat-button
-        type="button"
-        [disabled]="busy()"
-        (click)="saveProgress(false)"
-      >
-        {{ T.G.SAVE | translate }}
-      </button>
-    }
-    @case ('delete') {
-      <button
-        mat-button
-        type="button"
-        [disabled]="busy()"
-        (click)="cancelEdit()"
-      >
-        {{ T.G.CANCEL | translate }}
-      </button>
-      <button
-        mat-flat-button
-        type="button"
-        [disabled]="busy()"
-        (click)="deleteKr()"
-      >
-        {{ labels.DELETE_KR | translate }}
-      </button>
-    }
-    @default {
-      <button
-        mat-button
-        type="button"
-        [disabled]="busy()"
-        (click)="close()"
-      >
-        {{ T.G.CLOSE | translate }}
-      </button>
-    }
+  @if (editMode() === 'create') {
+    <button
+      mat-button
+      type="button"
+      [disabled]="busy()"
+      (click)="cancelEdit()"
+    >
+      {{ T.G.CANCEL | translate }}
+    </button>
+    <button
+      mat-flat-button
+      color="primary"
+      type="button"
+      [disabled]="busy() || !objectiveDraft.trim()"
+      (click)="saveCreate()"
+    >
+      {{ T.G.SAVE | translate }}
+    </button>
+  } @else {
+    <button
+      mat-button
+      type="button"
+      [disabled]="busy()"
+      (click)="close()"
+    >
+      {{ T.G.CLOSE | translate }}
+    </button>
   }
 </mat-dialog-actions>

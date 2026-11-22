@@ -200,6 +200,22 @@ describe('ProjectOkrPanelComponent', () => {
     expect(editor.saveRemarks).toHaveBeenCalledOnceWith(note, 'Revisit in December.');
   });
 
+  it('lists the key results on the goal and opens one on click', () => {
+    setup();
+    const host = show({ kind: 'goal', projectId: 'project' });
+    const line = host.querySelector<HTMLElement>('.kr-line')!;
+    expect(line.textContent).toContain('Lower error rate');
+    line.click();
+    expect(panel.target()).toEqual(keyResult);
+  });
+
+  it('starts recording a result from a click on the result', () => {
+    setup();
+    const host = show(keyResult);
+    host.querySelector<HTMLElement>('.result')!.click();
+    expect(component.editing()).toBe('result');
+  });
+
   it('opens straight into the result form when asked to', () => {
     setup();
     show({ ...keyResult, edit: 'result' });

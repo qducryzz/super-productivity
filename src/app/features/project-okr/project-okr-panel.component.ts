@@ -30,7 +30,6 @@ import { TaskTitleComponent } from '../../ui/task-title/task-title.component';
 import { selectAllNotes } from '../note/store/note.reducer';
 import { ProjectService } from '../project/project.service';
 import { selectTaskEntities } from '../tasks/store/task.selectors';
-import { TaskDetailItemComponent } from '../tasks/task-detail-panel/task-additional-info-item/task-detail-item.component';
 import { Task } from '../tasks/task.model';
 import { openProjectOkrDialog } from './open-project-okr-dialog';
 import {
@@ -44,9 +43,11 @@ import {
 } from './project-okr-draft.util';
 import { ProjectOkrEditorService } from './project-okr-editor.service';
 import { ProjectOkrPanelService } from './project-okr-panel.service';
+import { ProjectOkrResultSummaryComponent } from './project-okr-result-summary.component';
 import {
   findProjectReviewNote,
   isKeyResultMet,
+  keyResultTrackPosition,
   toProjectOkrView,
 } from './project-okr-view.util';
 import { ProjectOkrService } from './project-okr.service';
@@ -74,7 +75,7 @@ type Editing = 'definition' | 'result' | 'remarks' | null;
     MatMenuItem,
     MatMenuTrigger,
     MatTooltip,
-    TaskDetailItemComponent,
+    ProjectOkrResultSummaryComponent,
     TaskTitleComponent,
     TranslatePipe,
   ],
@@ -111,6 +112,19 @@ export class ProjectOkrPanelComponent {
   readonly isMet = computed(() => {
     const kr = this.keyResult();
     return !!kr && isKeyResultMet(kr);
+  });
+  /** Baseline (0) to target (1), from the result's own numbers only. */
+  readonly position = computed(() => {
+    const kr = this.keyResult();
+    return kr ? keyResultTrackPosition(kr) : null;
+  });
+  /** The header's result: the value with its unit, or a translation key. */
+  readonly resultText = computed(() => {
+    const kr = this.keyResult();
+    if (!kr || kr.progress.verifiedAt === null) return this.labels.UNVERIFIED;
+    if (kr.definition.type === 'number')
+      return `${kr.progress.value} ${kr.definition.unit}`;
+    return kr.progress.status === 'met' ? this.labels.MET : this.labels.NOT_MET;
   });
   readonly metCount = computed(
     () => this.view()?.keyResults.filter((kr) => isKeyResultMet(kr)).length ?? 0,
@@ -386,6 +400,11 @@ export class ProjectOkrPanelComponent {
     const projectId = this.target()?.projectId;
     const project = this._projectService.list().find(({ id }) => id === projectId);
     if (project) void openProjectOkrDialog(this._matDialog, project);
+  }
+
+  openKeyResult(krId: string): void {
+    const projectId = this.target()?.projectId;
+    if (projectId) this._panel.show({ kind: 'keyResult', projectId, krId });
   }
 
   // ---- linked tasks ----

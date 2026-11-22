@@ -27,15 +27,17 @@ Super Productivity's own task editing is the model. No outside products were nee
 **Step 1: panel.**
 
 - A layout flag `isShowOkrPanel` and a root `ProjectOkrPanelService` that holds the target: the goal, a KR, or a new draft. The flag joins the other right-panel contents, so selecting a task, closing the panel or opening Notes hides it. Phones get the bottom sheet as task details do.
-- The key-result view opens it: an **Open details** button on each KR header and the goal's button.
+- Clicking a KR header opens it (`collapsible`'s opt-in `isToggleOnIconOnly`: the chevron folds); clicking the goal opens the goal. Task rows open their details on click on desktop too, as on touch; clicking a task's title text still renames.
 - KR panel: `task-title` header; rows for type, target (baseline, direction, target, unit), how it is measured or the acceptance criteria, and the current result. Each row edits in place and saves on its own. Evidence and linked tasks are expandable sections. A ⋮ menu offers **Reset to unverified** and **Remove key result**, both with the dialog's confirmations.
 - Goal panel: title, the count of met KRs, review notes, and a row that opens the dialog for automatic maintenance.
 - A new KR is a local draft in the panel until the fields the note format requires are filled (title, type, and either unit, baseline, target and measurement, or criteria). It then saves once.
 
+**Panel layout (chosen 2026-11-22, layout A of three previewed):** the header leads with the current result against its target, a baseline-to-target track read only from the result's own numbers, the verification date and a maintenance chip. The definition is one two-column list with hairlines; evidence and linked tasks are open sections. The goal panel lists each key result on one line, then review notes. No boxed rows.
+
 **Step 2: speed.**
 
 - An add-KR bar below the groups. `Title from 5% to 1%` is numeric: baseline 5, target 1, direction from the numbers, unless `<=` or `>=` is written. Any other text is an acceptance KR. Chips show what was understood. Enter opens the draft in the panel with the first missing field focused.
-- KR titles rename in place in the list. The result summary opens the panel at the result row.
+- KR and goal titles rename in the panel header (`task-title`); the list header is plain text so a click opens the panel. The result summary opens the panel at the result row.
 
 **Writes stay as in the dialog.**
 
@@ -44,7 +46,7 @@ Super Productivity's own task editing is the model. No outside products were nee
 - Note edits need the designated desktop. Elsewhere the panel is read-only.
 - No new persisted fields, op types or schema change. The panel target and the layout flag are memory-only.
 
-**Not in this change:** the dialog keeps its edit modes for now. It still creates a new review, manages maintenance and pending writes, and lists inactive or archived links. Removing its duplicate edit modes is a follow-up once the panel has been tried.
+**Dialog trimmed (follow-up done 2026-11-22):** the dialog's edit modes for definitions, notes, result corrections and removal are gone. "Set goals and results" asks for the goal only, then shows the key-result view with the goal in the panel. The dialog keeps the overview, task links, link history and automatic maintenance, with **Open in side panel** buttons.
 
 ## Acceptance
 
@@ -63,5 +65,5 @@ Super Productivity's own task editing is the model. No outside products were nee
 
 - Unit specs cover the draft helpers, the per-field editor (save rules, no-op, refusal), the panel (rows, definition and result saves, conflict, draft, goal, read-only), the add bar, the quick syntax, the in-list rename and the layout flag.
 - [Web E2E](../../e2e/tests/notes/project-okr-key-result-view.spec.ts): the panel opens from a header and the goal, read-only on the web (E7).
-- [Desktop smoke](../../e2e/electron/project-okr-smoke.cjs): adds a key result from the bar, checks nothing saves before the draft is complete, renames it in the list, edits its target, records a result with evidence (maintenance shows as paused), and removes it (E1–E3, E5, E6, E8). E4 (conflict) is unit-tested only.
-- The dialog's own edit modes still exist; their removal is the follow-up named above.
+- [Desktop smoke](../../e2e/electron/project-okr-smoke.cjs): adds a key result from the bar, checks nothing saves before the draft is complete, renames it from the panel title, edits its target, records a result with evidence (maintenance shows as paused), and removes it (E1–E6, E8).
+- The desktop smoke drives the panel for everything the dialog edited before: creating a review from the goal-only form, adding results from the bar, recording and resetting results, the conflict race with a tool write (now covered end to end, E4), and removal with the task review, including a family that changes before the second confirmation.
