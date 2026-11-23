@@ -115,7 +115,7 @@ import { LayoutService } from '../../layout/layout.service';
           }
           <!-- Same state as Group by → Key Result; only for a project with a
                goals-and-results note. Phones use the menu, as with List/Board. -->
-          @if (isWorkViewPage() && !isXs() && taskViewCustomizerService.okrView()) {
+          @if (isWorkViewPage() && !isXs() && taskViewCustomizerService.hasOkr()) {
             <button
               class="okr-view-btn"
               [class.isCustomized]="taskViewCustomizerService.isGroupedByKeyResult()"

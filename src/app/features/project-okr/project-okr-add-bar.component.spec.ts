@@ -20,6 +20,7 @@ describe('ProjectOkrAddBarComponent', () => {
     });
     const fixture = TestBed.createComponent(ProjectOkrAddBarComponent);
     fixture.componentRef.setInput('projectId', 'project');
+    fixture.componentRef.setInput('noteId', 'note');
     fixture.detectChanges();
     return { host: fixture.nativeElement, component: fixture.componentInstance };
   };
@@ -40,6 +41,7 @@ describe('ProjectOkrAddBarComponent', () => {
     expect(open).toHaveBeenCalledOnceWith({
       kind: 'draft',
       projectId: 'project',
+      noteId: 'note',
       draft: jasmine.objectContaining({
         type: 'acceptance',
         title: 'Restore drill passes',

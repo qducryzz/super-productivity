@@ -8,7 +8,10 @@ import type { TaskCopy } from '../tasks/task.model';
 /** A key result as parsed from the review note: definition plus current result. */
 export type ProjectOkrKeyResult = ProjectReview['keyResults'][number];
 
-/** The parsed review of one project, as the task list's key-result view reads it. */
+/**
+ * One goal of a project, as the task list's key-result view reads it. Each
+ * goal is its own review note; a project can have several.
+ */
 export interface ProjectOkrView {
   projectId: string;
   noteId: string;
@@ -29,22 +32,27 @@ export const isReviewNote = (note: Pick<Note, 'content'>): boolean =>
   REVIEW_NOTE_MARKER.test(note.content);
 
 /**
- * The project's single review note, or `undefined` when it has none or several
- * (the dialog asks the user to resolve duplicates first). Returns the store's
- * own object, so a `computed` over it only changes when that note does.
+ * The project's review notes, one per goal, oldest first so goals keep their
+ * place as new ones are added. The store's own objects, so a `computed` over
+ * them only changes when a note does.
  */
+export const findProjectReviewNotes = (
+  notes: readonly Note[],
+  projectId: string,
+): Note[] =>
+  notes
+    .filter((note) => note.projectId === projectId && isReviewNote(note))
+    .sort((a, b) => a.created - b.created);
+
+/** One goal's review note of the project, by its note id. */
 export const findProjectReviewNote = (
   notes: readonly Note[],
   projectId: string,
-): Note | undefined => {
-  let found: Note | undefined;
-  for (const note of notes) {
-    if (note.projectId !== projectId || !isReviewNote(note)) continue;
-    if (found) return undefined;
-    found = note;
-  }
-  return found;
-};
+  noteId: string,
+): Note | undefined =>
+  notes.find(
+    (note) => note.id === noteId && note.projectId === projectId && isReviewNote(note),
+  );
 
 /**
  * The review note as a view model, or `undefined` when it does not parse. A
@@ -65,47 +73,87 @@ export const toProjectOkrView = (note: Note): ProjectOkrView | undefined => {
   }
 };
 
-export const readProjectOkrView = (
+/** The project's goals that parse, in goal order. Broken notes are left out. */
+export const readProjectOkrViews = (
   notes: readonly Note[],
   projectId: string,
-): ProjectOkrView | undefined => {
-  const note = findProjectReviewNote(notes, projectId);
-  return note ? toProjectOkrView(note) : undefined;
+): ProjectOkrView[] =>
+  findProjectReviewNotes(notes, projectId)
+    .map(toProjectOkrView)
+    .filter((view): view is ProjectOkrView => !!view);
+
+/** A key result across goals: its goal's note and its id within that note. */
+export interface KeyResultRef {
+  noteId: string;
+  krId: string;
+}
+
+/**
+ * The group key and drop target of a key result. Key-result ids repeat across
+ * goals (each note numbers its own from KR-1), so the key names the note too.
+ * Note ids never contain a colon.
+ */
+export const keyResultGroupKey = ({ noteId, krId }: KeyResultRef): string =>
+  `${noteId}:${krId}`;
+
+/** The key result a group key names, or `null` for "No key result" and unknown keys. */
+export const parseKeyResultGroupKey = (key: string): KeyResultRef | null => {
+  const at = key.lastIndexOf(':');
+  return at > 0 && at < key.length - 1
+    ? { noteId: key.slice(0, at), krId: key.slice(at + 1) }
+    : null;
 };
 
 export interface KeyResultTaskGroup<T> {
-  /** The key result's id, or {@link NO_KEY_RESULT_GROUP_ID}. Stable across renames. */
+  /** {@link keyResultGroupKey}, or {@link NO_KEY_RESULT_GROUP_ID}. Stable across renames. */
   key: string;
+  /** The goal's note; `undefined` for the "No key result" bucket. */
+  noteId?: string;
   /** `undefined` for the "No key result" bucket. */
   keyResult?: ProjectOkrKeyResult;
   tasks: T[];
 }
 
+/** One goal's key-result groups, as the task list shows them under the goal. */
+export interface GoalTaskGroups<T> {
+  view: ProjectOkrView;
+  groups: KeyResultTaskGroup<T>[];
+}
+
 /**
- * Groups top-level tasks under the key result their `okrRef` names, in the
- * review's definition order. Every key result gets a group, empty ones
- * included, so each is a drop target. Tasks without a link, or whose link
- * names another note or a key result that no longer exists, go to a trailing
- * "No key result" group. That group is always present too: dragging a task
- * into it unlinks the task. Input order is kept inside each group, so the
- * customizer's sort still applies.
+ * Groups top-level tasks under the key result their `okrRef` names: goal by
+ * goal, each in its review's definition order. Every key result gets a group,
+ * empty ones included, so each is a drop target. Tasks without a link, or
+ * whose link names a goal or key result that no longer exists, go to the
+ * "No key result" group, which is always present too: dragging a task into it
+ * unlinks the task. Input order is kept inside each group, so the customizer's
+ * sort still applies.
  */
 export const groupTasksByKeyResult = <T extends Pick<TaskCopy, 'okrRef'>>(
   tasks: readonly T[],
-  view: Pick<ProjectOkrView, 'noteId' | 'keyResults'>,
-): KeyResultTaskGroup<T>[] => {
-  const groups = view.keyResults.map(
-    (keyResult): KeyResultTaskGroup<T> => ({ key: keyResult.krId, keyResult, tasks: [] }),
-  );
-  const byKrId = new Map(groups.map((group) => [group.key, group]));
-  const unlinked: T[] = [];
+  views: readonly ProjectOkrView[],
+): { goals: GoalTaskGroups<T>[]; unlinked: KeyResultTaskGroup<T> } => {
+  const byKey = new Map<string, KeyResultTaskGroup<T>>();
+  const goals = views.map((view) => ({
+    view,
+    groups: view.keyResults.map((keyResult) => {
+      const key = keyResultGroupKey({ noteId: view.noteId, krId: keyResult.krId });
+      const group: KeyResultTaskGroup<T> = {
+        key,
+        noteId: view.noteId,
+        keyResult,
+        tasks: [],
+      };
+      byKey.set(key, group);
+      return group;
+    }),
+  }));
+  const unlinked: KeyResultTaskGroup<T> = { key: NO_KEY_RESULT_GROUP_ID, tasks: [] };
   for (const task of tasks) {
     const ref = task.okrRef;
-    const group = ref && ref.noteId === view.noteId ? byKrId.get(ref.krId) : undefined;
-    if (group) group.tasks.push(task);
-    else unlinked.push(task);
+    (ref ? (byKey.get(keyResultGroupKey(ref)) ?? unlinked) : unlinked).tasks.push(task);
   }
-  return [...groups, { key: NO_KEY_RESULT_GROUP_ID, tasks: unlinked }];
+  return { goals, unlinked };
 };
 
 /**

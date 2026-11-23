@@ -71,6 +71,10 @@ describe('ProjectOkrViewHeaderComponent', () => {
 
   it('opens the goal in the detail panel', () => {
     render().host.querySelector('button')!.click();
-    expect(panelOpen).toHaveBeenCalledOnceWith({ kind: 'goal', projectId: 'project' });
+    expect(panelOpen).toHaveBeenCalledOnceWith({
+      kind: 'goal',
+      projectId: 'project',
+      noteId: 'note',
+    });
   });
 });

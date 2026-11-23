@@ -19,6 +19,26 @@
           [resetToLastExternalValueTrigger]="review.objective"
           (valueEdited)="renameGoal($event.newVal, $event.wasChanged)"
         ></task-title>
+        @if (canManage) {
+          <button
+            mat-icon-button
+            type="button"
+            class="more-btn"
+            [matMenuTriggerFor]="goalMenu"
+            [attr.aria-label]="T.G.MORE_ACTIONS | translate"
+          >
+            <mat-icon>more_vert</mat-icon>
+          </button>
+          <mat-menu #goalMenu="matMenu">
+            <button
+              mat-menu-item
+              (click)="removeGoal()"
+            >
+              <mat-icon>delete</mat-icon>
+              <span>{{ labels.DELETE_GOAL | translate }}</span>
+            </button>
+          </mat-menu>
+        }
       </div>
       <div class="result-line">
         <span class="result-value numbers"
@@ -75,6 +95,7 @@
           <project-okr-result-summary
             [keyResult]="item"
             [projectId]="current.projectId"
+            [noteId]="current.noteId"
           ></project-okr-result-summary>
         </div>
       } @empty {
@@ -640,21 +661,14 @@
             }
           </div>
         }
-        @if (canManage) {
-          <form
-            class="add-task"
-            (ngSubmit)="addTask()"
-          >
-            <mat-icon aria-hidden="true">add</mat-icon>
-            <input
-              name="newTaskTitle"
-              autocomplete="off"
-              [attr.aria-label]="labels.ADD_TASK_TO_KR | translate"
-              [placeholder]="labels.ADD_TASK_TO_KR | translate"
-              [(ngModel)]="newTaskTitle"
-            />
-          </form>
-        }
+        <button
+          type="button"
+          class="add-task"
+          (click)="addTask()"
+        >
+          <mat-icon aria-hidden="true">add</mat-icon>
+          <span>{{ labels.ADD_TASK_TO_KR | translate }}</span>
+        </button>
       </section>
     }
   }

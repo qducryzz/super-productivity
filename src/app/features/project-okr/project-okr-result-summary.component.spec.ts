@@ -49,6 +49,7 @@ describe('ProjectOkrResultSummaryComponent', () => {
     fixture = TestBed.createComponent(ProjectOkrResultSummaryComponent);
     fixture.componentRef.setInput('keyResult', keyResult);
     fixture.componentRef.setInput('projectId', 'project');
+    fixture.componentRef.setInput('noteId', 'note');
     fixture.detectChanges();
     return fixture.nativeElement;
   };
@@ -91,18 +92,23 @@ describe('ProjectOkrResultSummaryComponent', () => {
 
   it('moves a panel showing the removed key result to the goal', async () => {
     setup(true);
-    panel.open({ kind: 'keyResult', projectId: 'project', krId: 'KR-1' });
-    actions.removeKeyResult.and.callFake(async (_p, _k, afterRemoved) => {
+    panel.open({ kind: 'keyResult', projectId: 'project', noteId: 'note', krId: 'KR-1' });
+    actions.removeKeyResult.and.callFake(async (_p, _n, _k, afterRemoved) => {
       afterRemoved?.();
       return { done: true };
     });
     await fixture.componentInstance.removeKeyResult();
     expect(actions.removeKeyResult).toHaveBeenCalledWith(
       'project',
+      'note',
       'KR-1',
       jasmine.any(Function),
     );
-    expect(panel.target()).toEqual({ kind: 'goal', projectId: 'project' });
+    expect(panel.target()).toEqual({
+      kind: 'goal',
+      projectId: 'project',
+      noteId: 'note',
+    });
     expect(snack.open).not.toHaveBeenCalled();
   });
 

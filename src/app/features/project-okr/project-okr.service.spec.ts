@@ -55,9 +55,13 @@ describe('ProjectOkrService', () => {
       projectOkrMaintenance: async () => ({ status: 'paused' }),
     } as unknown as typeof window.ea;
     noteState = new BehaviorSubject([note]);
-    notes = jasmine.createSpyObj('NoteService', ['add', 'saveContentIfCurrent'], {
-      notes$: noteState,
-    });
+    notes = jasmine.createSpyObj(
+      'NoteService',
+      ['add', 'remove', 'saveContentIfCurrent'],
+      {
+        notes$: noteState,
+      },
+    );
     tasks = jasmine.createSpyObj('TaskService', [
       'update',
       'removeMultipleTasks',
@@ -193,15 +197,41 @@ describe('ProjectOkrService', () => {
     expect(tasks.update).not.toHaveBeenCalled();
   });
 
-  it('adds a task from the key-result view only for a single review note', () => {
-    const addTask = spyOn(instance, 'addTask').and.returnValue(true);
-    expect(instance.addTaskToKeyResult('project', 'KR-1', 'New')).toBeTrue();
-    expect(addTask).toHaveBeenCalledOnceWith(note, 'KR-1', 'New');
+  it('adds another goal as one more review note of the project', async () => {
+    const goal = saveReviewDefinition(null, 'Grow the community', []);
+    notes.add.and.callFake(() =>
+      noteState.next([note, { ...note, id: 'second', content: goal }]),
+    );
+    expect(await instance.saveReview('project', undefined, goal, false)).toBe(undefined);
+    expect(notes.add).toHaveBeenCalledOnceWith(
+      { projectId: 'project', content: goal, isPinnedToToday: false },
+      true,
+    );
+  });
 
-    addTask.calls.reset();
-    noteState.next([note, { ...note, id: 'second' }]);
-    expect(instance.addTaskToKeyResult('project', 'KR-1', 'New')).toBeFalse();
-    expect(addTask).not.toHaveBeenCalled();
+  it('removes a goal note and keeps its tasks', () => {
+    notes.remove.and.callFake(() => noteState.next([]));
+    expect(instance.removeGoal(note)).toBeTrue();
+    expect(notes.remove).toHaveBeenCalledOnceWith(note);
+    expect(tasks.update).not.toHaveBeenCalled();
+    expect(instance.removeGoal(note)).toBeFalse();
+  });
+
+  it('reports a new goal that did not appear', async () => {
+    expect(await instance.saveReview('project', undefined, 'lost', false)).toBe(
+      'note_conflict',
+    );
+  });
+
+  it('links tasks to the key results of each goal', () => {
+    const second = { ...note, id: 'second' };
+    noteState.next([note, second]);
+    setEntities({ root: task('root') });
+    tasks.update.and.callFake((id, changes) => setEntities({ [id]: task(id, changes) }));
+    expect(instance.linkTask(second, 'KR-1', 'root')).toBeTrue();
+    expect(tasks.update).toHaveBeenCalledOnceWith('root', {
+      okrRef: { noteId: 'second', krId: 'KR-1' },
+    });
   });
 
   describe('moveTaskToKeyResult', () => {
@@ -213,7 +243,12 @@ describe('ProjectOkrService', () => {
 
     it('replaces an existing link with one task update', () => {
       setEntities({ root: task('root', { okrRef: ref }) });
-      expect(instance.moveTaskToKeyResult('project', 'root', 'KR-2')).toBeTrue();
+      expect(
+        instance.moveTaskToKeyResult('project', 'root', {
+          noteId: note.id,
+          krId: 'KR-2',
+        }),
+      ).toBeTrue();
       expect(tasks.update).toHaveBeenCalledOnceWith('root', {
         okrRef: { noteId: note.id, krId: 'KR-2' },
       });
@@ -236,17 +271,47 @@ describe('ProjectOkrService', () => {
         child: task('child', { parentId: 'root' }),
         foreign: task('foreign', { projectId: 'other' }),
       });
-      expect(instance.moveTaskToKeyResult('project', 'root', 'KR-1')).toBeTrue();
-      expect(instance.moveTaskToKeyResult('project', 'root', 'KR-99')).toBeFalse();
-      expect(instance.moveTaskToKeyResult('project', 'child', 'KR-2')).toBeFalse();
-      expect(instance.moveTaskToKeyResult('project', 'foreign', 'KR-2')).toBeFalse();
+      expect(instance.moveTaskToKeyResult('project', 'root', ref)).toBeTrue();
+      expect(
+        instance.moveTaskToKeyResult('project', 'root', {
+          noteId: note.id,
+          krId: 'KR-99',
+        }),
+      ).toBeFalse();
+      expect(
+        instance.moveTaskToKeyResult('project', 'child', {
+          noteId: note.id,
+          krId: 'KR-2',
+        }),
+      ).toBeFalse();
+      expect(
+        instance.moveTaskToKeyResult('project', 'foreign', {
+          noteId: note.id,
+          krId: 'KR-2',
+        }),
+      ).toBeFalse();
       expect(tasks.update).not.toHaveBeenCalled();
     });
 
-    it('writes nothing while the project has two review notes', () => {
+    it('moves a task to a key result of another goal', () => {
       noteState.next([note, { ...note, id: 'second' }]);
       setEntities({ root: task('root', { okrRef: ref }) });
-      expect(instance.moveTaskToKeyResult('project', 'root', 'KR-2')).toBeFalse();
+      expect(
+        instance.moveTaskToKeyResult('project', 'root', {
+          noteId: 'second',
+          krId: 'KR-1',
+        }),
+      ).toBeTrue();
+      expect(tasks.update).toHaveBeenCalledOnceWith('root', {
+        okrRef: { noteId: 'second', krId: 'KR-1' },
+      });
+    });
+
+    it('writes nothing for a goal that is gone', () => {
+      setEntities({ root: task('root', { okrRef: ref }) });
+      expect(
+        instance.moveTaskToKeyResult('project', 'root', { noteId: 'gone', krId: 'KR-1' }),
+      ).toBeFalse();
       expect(tasks.update).not.toHaveBeenCalled();
     });
 
@@ -275,7 +340,9 @@ describe('ProjectOkrService', () => {
         store.overrideSelector(selectTaskEntities, { [id]: task(id, changes) });
         store.refreshState();
       });
-      expect(web.moveTaskToKeyResult('project', 'root', 'KR-2')).toBeTrue();
+      expect(
+        web.moveTaskToKeyResult('project', 'root', { noteId: note.id, krId: 'KR-2' }),
+      ).toBeTrue();
       expect(tasks.update).toHaveBeenCalledOnceWith('root', {
         okrRef: { noteId: note.id, krId: 'KR-2' },
       });

@@ -187,6 +187,8 @@ export class ProjectOkrResultSummaryComponent {
 
   readonly keyResult = input.required<ProjectOkrKeyResult>();
   readonly projectId = input.required<string>();
+  /** The goal's review note the key result belongs to. */
+  readonly noteId = input.required<string>();
   readonly isMet = computed(() => isKeyResultMet(this.keyResult()));
   readonly canManage = inject(ProjectOkrService).canManage;
   readonly T = T;
@@ -226,6 +228,7 @@ export class ProjectOkrResultSummaryComponent {
     this._panel.open({
       kind: 'keyResult',
       projectId: this.projectId(),
+      noteId: this.noteId(),
       krId: this.keyResult().krId,
       ...(edit && { edit }),
     });
@@ -233,19 +236,28 @@ export class ProjectOkrResultSummaryComponent {
 
   async resetResult(): Promise<void> {
     this._report(
-      await this._actions.resetResult(this.projectId(), this.keyResult().krId),
+      await this._actions.resetResult(
+        this.projectId(),
+        this.noteId(),
+        this.keyResult().krId,
+      ),
     );
   }
 
   async removeKeyResult(): Promise<void> {
     const krId = this.keyResult().krId;
     const projectId = this.projectId();
+    const noteId = this.noteId();
     this._report(
-      await this._actions.removeKeyResult(projectId, krId, () => {
+      await this._actions.removeKeyResult(projectId, noteId, krId, () => {
         // A panel left open on the removed key result would show it gone.
         const target = this._panel.target();
-        if (target?.kind === 'keyResult' && target.krId === krId) {
-          this._panel.show({ kind: 'goal', projectId });
+        if (
+          target?.kind === 'keyResult' &&
+          target.noteId === noteId &&
+          target.krId === krId
+        ) {
+          this._panel.show({ kind: 'goal', projectId, noteId });
         }
       }),
     );

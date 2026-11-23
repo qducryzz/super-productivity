@@ -26,7 +26,12 @@ describe('ProjectOkrActionsService', () => {
   };
   let answers: boolean[];
   let editor: jasmine.SpyObj<ProjectOkrEditorService>;
-  let okr: { deleteScope: jasmine.Spy; deleteConfirmedTasks: jasmine.Spy };
+  let okr: {
+    canManage: boolean;
+    deleteScope: jasmine.Spy;
+    deleteConfirmedTasks: jasmine.Spy;
+    removeGoal: jasmine.Spy;
+  };
   let actions: ProjectOkrActionsService;
 
   beforeEach(() => {
@@ -40,6 +45,8 @@ describe('ProjectOkrActionsService', () => {
     editor.removeKeyResult.and.resolveTo(undefined);
     editor.reorderKeyResults.and.resolveTo(undefined);
     okr = {
+      canManage: true,
+      removeGoal: jasmine.createSpy('removeGoal').and.returnValue(true),
       deleteScope: jasmine.createSpy().and.returnValue({ roots: [], tasks: [] }),
       deleteConfirmedTasks: jasmine.createSpy().and.returnValue(true),
     };
@@ -59,17 +66,19 @@ describe('ProjectOkrActionsService', () => {
 
   it('resets only after the confirmation', async () => {
     answers = [false];
-    expect(await actions.resetResult('project', 'KR-1')).toEqual({ done: false });
+    expect(await actions.resetResult('project', 'note', 'KR-1')).toEqual({ done: false });
     expect(editor.recordResult).not.toHaveBeenCalled();
     answers = [true];
-    expect(await actions.resetResult('project', 'KR-1')).toEqual({ done: true });
+    expect(await actions.resetResult('project', 'note', 'KR-1')).toEqual({ done: true });
     expect(editor.recordResult).toHaveBeenCalledOnceWith(note, 'KR-1', null);
   });
 
   it('removes a key result without tasks in one confirmation', async () => {
     answers = [true];
     const afterRemoved = jasmine.createSpy('afterRemoved');
-    expect(await actions.removeKeyResult('project', 'KR-1', afterRemoved)).toEqual({
+    expect(
+      await actions.removeKeyResult('project', 'note', 'KR-1', afterRemoved),
+    ).toEqual({
       done: true,
     });
     expect(editor.removeKeyResult).toHaveBeenCalledOnceWith(note, 'KR-1');
@@ -79,34 +88,58 @@ describe('ProjectOkrActionsService', () => {
   it('keeps the tasks unless the listed ones are confirmed', async () => {
     okr.deleteScope.and.returnValue({ roots: ['t'], tasks: [{ id: 't', title: 'T' }] });
     answers = [true, false];
-    expect(await actions.removeKeyResult('project', 'KR-1')).toEqual({
+    expect(await actions.removeKeyResult('project', 'note', 'KR-1')).toEqual({
       done: true,
       message: T.F.NOTE.OKR.KR_DELETED_TASKS_RETAINED,
     });
     expect(okr.deleteConfirmedTasks).not.toHaveBeenCalled();
 
     answers = [true, true];
-    expect(await actions.removeKeyResult('project', 'KR-1')).toEqual({ done: true });
+    expect(await actions.removeKeyResult('project', 'note', 'KR-1')).toEqual({
+      done: true,
+    });
     expect(okr.deleteConfirmedTasks).toHaveBeenCalled();
   });
 
   it('reports a refused save', async () => {
     editor.removeKeyResult.and.resolveTo('note_conflict');
     answers = [true];
-    expect(await actions.removeKeyResult('project', 'KR-1')).toEqual({
+    expect(await actions.removeKeyResult('project', 'note', 'KR-1')).toEqual({
       done: false,
       message: T.F.NOTE.OKR.NOTE_CHANGED,
     });
   });
 
+  it('removes a goal only after the confirmation', async () => {
+    answers = [false];
+    expect(await actions.removeGoal('project', 'note')).toEqual({ done: false });
+    expect(okr.removeGoal).not.toHaveBeenCalled();
+    answers = [true];
+    expect(await actions.removeGoal('project', 'note')).toEqual({ done: true });
+    expect(okr.removeGoal).toHaveBeenCalledOnceWith(note);
+    expect(await actions.removeGoal('project', 'other')).toEqual({ done: false });
+  });
+
+  it('acts only on the named goal', async () => {
+    answers = [true];
+    expect(await actions.resetResult('project', 'other', 'KR-1')).toEqual({
+      done: false,
+    });
+    expect(editor.recordResult).not.toHaveBeenCalled();
+  });
+
   it('saves a new order without asking', async () => {
-    expect(await actions.reorderKeyResults('project', ['KR-1'])).toEqual({ done: true });
+    expect(await actions.reorderKeyResults('project', 'note', ['KR-1'])).toEqual({
+      done: true,
+    });
     expect(editor.reorderKeyResults).toHaveBeenCalledOnceWith(note, ['KR-1']);
     editor.reorderKeyResults.and.resolveTo('note_conflict');
-    expect(await actions.reorderKeyResults('project', ['KR-1'])).toEqual({
+    expect(await actions.reorderKeyResults('project', 'note', ['KR-1'])).toEqual({
       done: false,
       message: T.F.NOTE.OKR.NOTE_CHANGED,
     });
-    expect(await actions.reorderKeyResults('other', ['KR-1'])).toEqual({ done: false });
+    expect(await actions.reorderKeyResults('project', 'other', ['KR-1'])).toEqual({
+      done: false,
+    });
   });
 });

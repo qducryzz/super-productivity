@@ -85,6 +85,7 @@ import { ProjectOkrResultDetailComponent } from '../project-okr/project-okr-resu
 import { ProjectOkrViewHeaderComponent } from '../project-okr/project-okr-view-header.component';
 import { ProjectOkrAddTaskComponent } from '../project-okr/project-okr-add-task.component';
 import { ProjectOkrAddBarComponent } from '../project-okr/project-okr-add-bar.component';
+import { ProjectOkrAddGoalComponent } from '../project-okr/project-okr-add-goal.component';
 import { ProjectOkrPanelService } from '../project-okr/project-okr-panel.service';
 import { ProjectOkrActionsService } from '../project-okr/project-okr-actions.service';
 import { ProjectOkrService } from '../project-okr/project-okr.service';
@@ -169,6 +170,7 @@ const INITIAL_CUSTOMIZED_UNDONE_TASKS: CustomizedUndoneTasks = { list: [] };
     ProjectOkrViewHeaderComponent,
     ProjectOkrAddTaskComponent,
     ProjectOkrAddBarComponent,
+    ProjectOkrAddGoalComponent,
   ],
 })
 export class WorkViewComponent implements OnInit, OnDestroy {
@@ -403,8 +405,8 @@ export class WorkViewComponent implements OnInit, OnDestroy {
   T: typeof T = T;
 
   /** A key result's header opens its detail panel, as a task row opens task details. */
-  openKeyResult(projectId: string, krId: string): void {
-    this._okrPanel.open({ kind: 'keyResult', projectId, krId });
+  openKeyResult(projectId: string, noteId: string, krId: string): void {
+    this._okrPanel.open({ kind: 'keyResult', projectId, noteId, krId });
   }
 
   // NOTE: not perfect but good enough for now
@@ -656,21 +658,25 @@ export class WorkViewComponent implements OnInit, OnDestroy {
     return !!data && 'contextType' in data;
   };
 
-  // Reject task and section drags into the key-result reorder list.
-  acceptKeyResultDragOnly = (drag: CdkDrag): boolean =>
-    !!drag.data && typeof drag.data === 'object' && !!drag.data.okrKrId;
-
-  // "No key result" is the last group and stays there.
-  keepNoKeyResultLast = (index: number, _drag: CdkDrag, drop: CdkDropList): boolean =>
-    index < drop.getSortedItems().length - 1;
+  // A goal's key-result list takes only its own key results: no task or
+  // section drags, and no key result of another goal (it lives in another note).
+  acceptKeyResultOfGoal = (drag: CdkDrag, drop: CdkDropList): boolean =>
+    !!drag.data &&
+    typeof drag.data === 'object' &&
+    !!drag.data.okrKrId &&
+    drag.data.okrNoteId === drop.data;
 
   async dropKeyResult(view: ProjectOkrView, event: CdkDragDrop<unknown>): Promise<void> {
-    // The groups list the key results in note order, then "No key result".
+    // The goal's groups list its key results in note order.
     const ids = view.keyResults.map(({ krId }) => krId);
     const to = Math.min(event.currentIndex, ids.length - 1);
     if (event.previousIndex === to || event.previousIndex >= ids.length) return;
     moveItemInArray(ids, event.previousIndex, to);
-    const { message } = await this._okrActions.reorderKeyResults(view.projectId, ids);
+    const { message } = await this._okrActions.reorderKeyResults(
+      view.projectId,
+      view.noteId,
+      ids,
+    );
     if (message) this._snackService.open({ type: 'ERROR', msg: message });
   }
 

@@ -89,7 +89,7 @@ describe('PageTitleComponent', () => {
   let isXxxs$: BehaviorSubject<{ matches: boolean }>;
   let isXs: WritableSignal<boolean>;
   let openMenuRequest$: Subject<void>;
-  let okrView: WritableSignal<{ projectId: string } | undefined>;
+  let hasOkr: WritableSignal<boolean>;
   let isGroupedByKeyResult: WritableSignal<boolean>;
   let toggleKeyResultGroupingSpy: jasmine.Spy;
   let openSpy: jasmine.Spy;
@@ -145,7 +145,7 @@ describe('PageTitleComponent', () => {
       useValue: {
         isCustomized: () => false,
         openMenuRequest$,
-        okrView: () => okrView(),
+        hasOkr: () => hasOkr(),
         isGroupedByKeyResult: () => isGroupedByKeyResult(),
         toggleKeyResultGrouping: toggleKeyResultGroupingSpy,
       },
@@ -202,7 +202,7 @@ describe('PageTitleComponent', () => {
     isXxxs$ = new BehaviorSubject<{ matches: boolean }>({ matches: false });
     isXs = signal(false);
     openMenuRequest$ = new Subject<void>();
-    okrView = signal<{ projectId: string } | undefined>(undefined);
+    hasOkr = signal(false);
     isGroupedByKeyResult = signal(false);
     toggleKeyResultGroupingSpy = jasmine.createSpy('toggleKeyResultGrouping');
     editBoardSpy = jasmine.createSpy('editBoard').and.returnValue(Promise.resolve());
@@ -645,19 +645,19 @@ describe('PageTitleComponent', () => {
 
       it('appears only on the work view of a project with goals and results', async () => {
         expect(okrButton(await renderAt('/project/p1/tasks'))).toBeNull();
-        okrView.set({ projectId: 'p1' });
+        hasOkr.set(true);
         expect(okrButton(await renderAt('/project/p1/tasks'))).not.toBeNull();
         expect(okrButton(await renderAt('/project/p1/notes'))).toBeNull();
       });
 
       it('leaves the switch to the Group by menu on phones', async () => {
-        okrView.set({ projectId: 'p1' });
+        hasOkr.set(true);
         isXs.set(true);
         expect(okrButton(await renderAt('/project/p1/tasks'))).toBeNull();
       });
 
       it('shows the grouping state and toggles it', async () => {
-        okrView.set({ projectId: 'p1' });
+        hasOkr.set(true);
         const host = await renderAt('/project/p1/tasks');
         const button = okrButton(host)!;
         expect(button.getAttribute('aria-pressed')).toBe('false');

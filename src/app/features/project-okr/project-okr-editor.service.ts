@@ -24,6 +24,28 @@ import { oneLine } from './project-okr-draft.util';
 export class ProjectOkrEditorService {
   private readonly _okr = inject(ProjectOkrService);
 
+  /**
+   * Adds a goal to the project: a new review note with the objective and no
+   * key results yet. Resolves to its note id, or the refusal reason.
+   */
+  async addGoal(
+    projectId: string,
+    objective: string,
+  ): Promise<{ noteId?: string; reason?: string }> {
+    const title = oneLine(objective);
+    let content: string;
+    try {
+      content = saveReviewDefinition(null, title, []);
+    } catch {
+      return { reason: 'invalid_fields' };
+    }
+    const before = new Set(this._okr.reviewNotes(projectId).map(({ id }) => id));
+    const reason = await this._okr.saveReview(projectId, undefined, content, false);
+    if (reason) return { reason };
+    const added = this._okr.reviewNotes(projectId).find(({ id }) => !before.has(id));
+    return added ? { noteId: added.id } : { reason: 'note_conflict' };
+  }
+
   renameGoal(baseline: Note, objective: string): Promise<string | undefined> {
     return this._saveDefinitions(baseline, (_, entries) => ({
       objective: oneLine(objective),

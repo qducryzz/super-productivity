@@ -50,20 +50,25 @@ Super Productivity's own task editing is the model. No outside products were nee
 
 **Header actions (follow-up done 2026-11-23):** right-clicking a key-result header opens the panel's ⋮ menu at the pointer, as a task's context menu does (record result, reset, remove; the header has no ⋮ button) through one shared actions service, so both menus confirm the same way; removing the key result the panel shows moves the panel to the goal. Dragging a header title reorders the key results: one conditional save of the definition list that pauses maintenance, with each result kept by its id. **No key result** stays last. Both are desktop-only, like every note edit. The sidebar's **Archive** entry opens a flat list of every archived task across projects (`/archive`), newest first, with search, a project filter, details and restore. The add-task row under a key result now takes a click anywhere (the plus included) and shows a submit arrow once there is a title; before, only the text field reacted, so the row looked like a dead button.
 
+**Several goals and one add-task path (follow-up done 2026-11-23):** a project can hold several goals. Each goal is one review note, so the note format, the maintenance binding (already per note) and task links (`okrRef` names the note and the key result) stay as they were; a project just stops being limited to one review note. The key-result view shows the goals oldest first, each with its header, its key-result groups and its own add-key-result bar, separated by a divider; **No key result** comes last, then an **Add goal** row (desktop only). Group keys and drop targets name the note and the key result (`noteId:krId`), since key-result ids can repeat across notes. Panel targets, header actions and reordering carry the goal's note id; a key result reorders only within its goal. The goal panel's ⋮ menu removes a goal by deleting its note after a confirmation; its tasks keep their stale link and show under **No key result**. The dialog shows one goal at a time with a switcher and an **Add goal** button, instead of refusing when there are several notes. **Add task to this key result**, in the list and in the panel, now opens the regular add-task bar (the title bar's **+**), so short syntax, notes, dates and the rest behave the same; while it is open for a key result, each new task starts in the project linked to that key result. It writes only the task, so it works on every platform; a task the bar's project shortcut sends elsewhere is kept without the link.
+
 ## Acceptance
 
-| #   | Scenario                                | Expected                                                                                            |
-| --- | --------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| E1  | Open a KR from the key-result view      | The panel shows its rows and sections, and a task selection or Close hides it.                      |
-| E2  | Edit one row and save                   | One note save. Only that definition changes. Maintenance is paused and the panel says so.           |
-| E3  | Record a result with evidence; reset it | One note save each, as with the dialog's Correct result.                                            |
-| E4  | The note changes while a row is open    | The save is refused, the typed value stays and the panel says the note changed.                     |
-| E5  | Add a KR from the panel or the bar      | Nothing is saved until the required fields are filled. Then one save, and the KR shows in the list. |
-| E6  | Remove a KR                             | The dialog's confirmations, including the optional task review.                                     |
-| E7  | Web or without the desktop bridge       | Read-only rows, no edit controls.                                                                   |
-| E8  | Quick syntax                            | `from 4% to 1%` gives baseline 4, target 1, ≤, unit %. Plain text gives an acceptance draft.        |
-| E9  | Drag a key result's title               | One note save in the new order; results stay with their key results; nothing opens.                 |
-| E10 | Remove from a header's right-click menu | The same confirmations as the panel, without opening the panel.                                     |
+| #   | Scenario                                | Expected                                                                                             |
+| --- | --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| E1  | Open a KR from the key-result view      | The panel shows its rows and sections, and a task selection or Close hides it.                       |
+| E2  | Edit one row and save                   | One note save. Only that definition changes. Maintenance is paused and the panel says so.            |
+| E3  | Record a result with evidence; reset it | One note save each, as with the dialog's Correct result.                                             |
+| E4  | The note changes while a row is open    | The save is refused, the typed value stays and the panel says the note changed.                      |
+| E5  | Add a KR from the panel or the bar      | Nothing is saved until the required fields are filled. Then one save, and the KR shows in the list.  |
+| E6  | Remove a KR                             | The dialog's confirmations, including the optional task review.                                      |
+| E7  | Web or without the desktop bridge       | Read-only rows, no edit controls.                                                                    |
+| E8  | Quick syntax                            | `from 4% to 1%` gives baseline 4, target 1, ≤, unit %. Plain text gives an acceptance draft.         |
+| E9  | Drag a key result's title               | One note save in the new order; results stay with their key results; nothing opens.                  |
+| E10 | Remove from a header's right-click menu | The same confirmations as the panel, without opening the panel.                                      |
+| E11 | Add a second goal                       | A new review note; the view shows both goals, each with its own key results and add bar.             |
+| E12 | Add a task from a key result            | The regular add-task bar opens; the new task is linked to that goal's key result, on every platform. |
+| E13 | Remove a goal                           | After a confirmation its note is deleted; its tasks stay, under **No key result**.                   |
 
 ## Workspace verification (2026-11-22, Windows)
 
@@ -71,4 +76,5 @@ Super Productivity's own task editing is the model. No outside products were nee
 - [Web E2E](../../e2e/tests/notes/project-okr-key-result-view.spec.ts): the panel opens from a header and the goal, read-only on the web (E7).
 - [Desktop smoke](../../e2e/electron/project-okr-smoke.cjs): adds a key result from the bar, checks nothing saves before the draft is complete, renames it from the panel title, edits its target, records a result with evidence (maintenance shows as paused), and removes it (E1–E6, E8).
 - 2026-11-23: unit specs cover the shared actions service, the reorder save and the header menu; the desktop smoke drags a key result above another (E9) and removes it from its header's right-click menu (E10); the web E2E checks that headers offer no menu or drag handle off the desktop.
+- 2026-11-23 (several goals): unit specs cover grouping per goal and the `noteId:krId` keys, the customizer's goal blocks, moving a task to another goal's key result, adding and removing a goal, the add-task target and the panel's goal by note id. The desktop smoke adds tasks through the regular add-task bar, adds a second goal with a key result and a linked task (E11, E12) and removes it (E13). The web E2E adds a task from a key result on the web and shows a second goal with the same key-result ids kept apart.
 - The desktop smoke drives the panel for everything the dialog edited before: creating a review from the goal-only form, adding results from the bar, recording and resetting results, the conflict race with a tool write (now covered end to end, E4), and removal with the task review, including a family that changes before the second confirmation.

@@ -97,6 +97,7 @@ import { QuickTourService } from './features/onboarding/quick-tour.service';
 import { MaterialIconsLoaderService } from './ui/material-icons-loader.service';
 import { BrowserTitleService } from './core/browser-title/browser-title.service';
 import { ViewTaskListRegistry } from './features/tasks/view-task-list-registry.service';
+import { ProjectOkrAddTaskTargetService } from './features/project-okr/project-okr-add-task-target.service';
 import { BoardsService } from './features/boards/boards.service';
 import { DIALOG_AUTO_FOCUS_TYPING } from './util/dialog-auto-focus';
 import {
@@ -199,6 +200,8 @@ export class AppComponent implements OnDestroy, AfterViewInit {
   readonly viewAddTarget = computed(
     () => this._viewTaskListRegistry.addTarget()?.newTaskTarget() ?? null,
   );
+  // Opened from a key result's "Add task" row: new tasks link to that key result.
+  readonly okrAddTarget = inject(ProjectOkrAddTaskTargetService);
   readonly globalThemeService = inject(GlobalThemeService);
   readonly _store = inject(Store);
   private _sectionService = inject(SectionService);
@@ -486,8 +489,12 @@ export class AppComponent implements OnDestroy, AfterViewInit {
   }
 
   onTaskAdded(ev: TaskAddEvent): void {
-    // Read when the task is added: the view may have closed meanwhile.
-    void this._viewTaskListRegistry.addTarget()?.afterTaskAdd(ev);
+    if (this.okrAddTarget.target()) {
+      this.okrAddTarget.afterTaskAdd(ev.taskId);
+    } else {
+      // Read when the task is added: the view may have closed meanwhile.
+      void this._viewTaskListRegistry.addTarget()?.afterTaskAdd(ev);
+    }
     const { taskId } = ev;
     this.layoutService.setPendingFocusTaskId(taskId);
     this.layoutService.scrollToNewTask(taskId);

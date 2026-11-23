@@ -4,9 +4,26 @@
   @if (!canManage) {
     <p>{{ (isDesktop ? labels.UPGRADE_DESKTOP : labels.USE_DESKTOP) | translate }}</p>
   }
-  @if (notes().length > 1) {
-    <p role="alert">{{ labels.MULTIPLE_NOTES | translate }}</p>
-  } @else if (note() && !review()) {
+  @if (goals().length > 1 && editMode() === null) {
+    <div
+      class="goal-switcher"
+      role="group"
+      [attr.aria-label]="labels.CHOOSE_GOAL | translate"
+    >
+      @for (goal of goals(); track goal.id) {
+        <button
+          mat-stroked-button
+          type="button"
+          [class.is-current]="goal.id === note()?.id"
+          [attr.aria-pressed]="goal.id === note()?.id"
+          (click)="selectGoal(goal.id)"
+        >
+          {{ goal.objective ?? (labels.INVALID_NOTE | translate) }}
+        </button>
+      }
+    </div>
+  }
+  @if (editMode() !== 'create' && note() && !review()) {
     <p role="alert">{{ labels.INVALID_NOTE | translate }}</p>
   } @else {
     @switch (editMode()) {
@@ -321,6 +338,17 @@
       {{ T.G.SAVE | translate }}
     </button>
   } @else {
+    @if (canManage && note()) {
+      <button
+        mat-button
+        type="button"
+        class="add-goal-btn"
+        [disabled]="busy()"
+        (click)="startCreate()"
+      >
+        {{ labels.ADD_GOAL | translate }}
+      </button>
+    }
     <button
       mat-button
       type="button"

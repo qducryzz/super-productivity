@@ -9,10 +9,17 @@ import type { KrDraft } from './project-okr-draft.util';
 /** Which part of a key result's panel opens in edit mode. */
 export type OkrPanelEdit = 'definition' | 'result';
 
+/** Every target names its goal: the review note it lives in. */
 export type OkrPanelTarget =
-  | { kind: 'goal'; projectId: string }
-  | { kind: 'keyResult'; projectId: string; krId: string; edit?: OkrPanelEdit }
-  | { kind: 'draft'; projectId: string; draft: KrDraft };
+  | { kind: 'goal'; projectId: string; noteId: string }
+  | {
+      kind: 'keyResult';
+      projectId: string;
+      noteId: string;
+      krId: string;
+      edit?: OkrPanelEdit;
+    }
+  | { kind: 'draft'; projectId: string; noteId: string; draft: KrDraft };
 
 /**
  * What the goals-and-results panel shows. The right panel's own open state is

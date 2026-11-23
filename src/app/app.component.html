@@ -17,7 +17,9 @@
     (done)="layoutService.hideAddTaskBar()"
     (afterTaskAdd)="onTaskAdded($event)"
     [isGlobalBarVariant]="true"
-    [additionalFields]="viewAddTarget()?.additionalFields"
+    [additionalFields]="
+      okrAddTarget.additionalFields() ?? viewAddTarget()?.additionalFields
+    "
     [viewPrefill]="viewAddTarget()?.prefill"
     [tagsToRemove]="viewAddTarget()?.tagsToRemove ?? []"
     [taskIdsToExclude]="viewAddTarget()?.taskIdsToExclude"

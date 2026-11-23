@@ -50,8 +50,9 @@ import { TranslateService } from '@ngx-translate/core';
 import { T } from '../../t.const';
 import { selectAllNotes } from '../note/store/note.reducer';
 import {
-  findProjectReviewNote,
+  findProjectReviewNotes,
   groupTasksByKeyResult,
+  type KeyResultTaskGroup,
   type ProjectOkrKeyResult,
   type ProjectOkrView,
   toProjectOkrView,
@@ -73,13 +74,22 @@ export interface CustomizedTaskGroup {
    */
   tagId: string | null;
   /**
-   * Key-result grouping only: the drop target, i.e. the key result's id or
-   * `NO_KEY_RESULT_GROUP_ID` (dropping there unlinks). Absent for every other
-   * grouping, which is how `task-list` tells a key-result group apart.
+   * Key-result grouping only: the drop target, i.e. the key result's group key
+   * (`keyResultGroupKey`, goal and key result) or `NO_KEY_RESULT_GROUP_ID`
+   * (dropping there unlinks). Absent for every other grouping, which is how
+   * `task-list` tells a key-result group apart.
    */
   keyResultId?: string;
   /** Key-result grouping only: the group's key result; absent for "No key result". */
   keyResult?: ProjectOkrKeyResult;
+  /** Key-result grouping only: the goal's note; absent for "No key result". */
+  noteId?: string;
+}
+
+/** Key-result grouping: one goal and its key-result groups. */
+export interface CustomizedGoalGroups {
+  view: ProjectOkrView;
+  groups: CustomizedTaskGroup[];
 }
 
 /** Result of {@link TaskViewCustomizerService.customizeUndoneTasks}. */
@@ -98,8 +108,13 @@ export interface CustomizedUndoneTasks {
    * tag group reassigns its tags). Absent for non-tag groupings.
    */
   groupTagIdByKey?: Record<string, string | null>;
-  /** Key-result grouping only: the project's review, for the goal above the groups. */
-  okrView?: ProjectOkrView;
+  /**
+   * Key-result grouping only: the project's goals, each with its key-result
+   * groups. `groups` holds the same groups in order, then "No key result".
+   */
+  okrGoals?: CustomizedGoalGroups[];
+  /** Key-result grouping only: the "No key result" group, shown after the goals. */
+  okrUnlinked?: CustomizedTaskGroup;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -157,18 +172,23 @@ export class TaskViewCustomizerService {
 
   private readonly _activeProjectId = signal<string | null>(null);
   private readonly _notes = this.store.selectSignal(selectAllNotes);
-  // The store's note object, so the review is re-parsed only when it changes.
-  private readonly _okrNote = computed(() => {
-    const projectId = this._activeProjectId();
-    return projectId ? findProjectReviewNote(this._notes(), projectId) : undefined;
-  });
-  /** The active project's goals and results, when it has exactly one valid review. */
-  readonly okrView = computed(() => {
-    const note = this._okrNote();
-    return note ? toProjectOkrView(note) : undefined;
-  });
+  // The store's note objects, so the reviews are re-parsed only when one changes.
+  private readonly _okrNotes = computed(
+    () => {
+      const projectId = this._activeProjectId();
+      return projectId ? findProjectReviewNotes(this._notes(), projectId) : [];
+    },
+    { equal: (a, b) => a.length === b.length && a.every((note, i) => note === b[i]) },
+  );
+  /** The active project's goals that parse, each with its key results; may be empty. */
+  readonly okrViews = computed(() =>
+    this._okrNotes()
+      .map(toProjectOkrView)
+      .filter((view): view is ProjectOkrView => !!view),
+  );
+  readonly hasOkr = computed(() => this.okrViews().length > 0);
   readonly isGroupedByKeyResult = computed(
-    () => this.selectedGroup().type === GROUP_OPTION_TYPE.keyResult && !!this.okrView(),
+    () => this.selectedGroup().type === GROUP_OPTION_TYPE.keyResult && this.hasOkr(),
   );
 
   // "Group By: Project" would collapse into a single group inside a single-project
@@ -176,7 +196,7 @@ export class TaskViewCustomizerService {
   // the project's review, which only a project can have.
   availableGroupOptions = computed(() => {
     const isInProject = this._isInProject();
-    const hasOkr = isInProject && !!this.okrView();
+    const hasOkr = isInProject && this.hasOkr();
     return OPTIONS.group.list.filter((opt) =>
       opt.type === GROUP_OPTION_TYPE.project
         ? !isInProject
@@ -349,10 +369,10 @@ export class TaskViewCustomizerService {
       // Date filters use the logical day: re-run at day rollover and when the
       // start of day or the first day of the week changes.
       toObservable(this._criteriaCtx),
-      // Key-result groups follow the review note's definitions and titles.
-      toObservable(this.okrView),
+      // Key-result groups follow the review notes' definitions and titles.
+      toObservable(this.okrViews),
     ]).pipe(
-      map(([tasks, sort, group, filter, , ctx, okrView]) => {
+      map(([tasks, sort, group, filter, , ctx, okrViews]) => {
         const criteria = this._toCriteria(filter);
         const isDefaultFilter = !criteria;
         const isDefaultSort = !sort.type;
@@ -360,7 +380,8 @@ export class TaskViewCustomizerService {
         // stored key-result choice shows the plain list; the menu still shows
         // the choice so it can be cleared.
         const isKeyResultGroup = group.type === GROUP_OPTION_TYPE.keyResult;
-        const isDefaultGroup = !group.type || (isKeyResultGroup && !okrView);
+        const hasOkr = okrViews.length > 0;
+        const isDefaultGroup = !group.type || (isKeyResultGroup && !hasOkr);
 
         if (isDefaultFilter && isDefaultSort && isDefaultGroup) {
           return { result: { list: tasks }, isDefault: true };
@@ -373,19 +394,27 @@ export class TaskViewCustomizerService {
           ? filtered
           : this.applySort(filtered, sort.type, sort.order);
 
-        if (isKeyResultGroup && okrView) {
-          const groups = groupTasksByKeyResult(sorted, okrView).map(
-            (keyResultGroup): CustomizedTaskGroup => ({
-              key: keyResultGroup.key,
-              tasks: keyResultGroup.tasks,
-              tagId: null,
-              keyResultId: keyResultGroup.key,
-              keyResult: keyResultGroup.keyResult,
-            }),
-          );
+        if (isKeyResultGroup && hasOkr) {
+          const { goals, unlinked } = groupTasksByKeyResult(sorted, okrViews);
+          const toGroup = (
+            keyResultGroup: KeyResultTaskGroup<TaskWithSubTasks>,
+          ): CustomizedTaskGroup => ({
+            key: keyResultGroup.key,
+            tasks: keyResultGroup.tasks,
+            tagId: null,
+            keyResultId: keyResultGroup.key,
+            keyResult: keyResultGroup.keyResult,
+            noteId: keyResultGroup.noteId,
+          });
+          const okrGoals = goals.map((goal) => ({
+            view: goal.view,
+            groups: goal.groups.map(toGroup),
+          }));
+          const okrUnlinked = toGroup(unlinked);
+          const groups = [...okrGoals.flatMap((goal) => goal.groups), okrUnlinked];
           const grouped = Object.fromEntries(groups.map((g) => [g.key, g.tasks]));
           return {
-            result: { list: sorted, grouped, groups, okrView },
+            result: { list: sorted, grouped, groups, okrGoals, okrUnlinked },
             isDefault: false,
           };
         }

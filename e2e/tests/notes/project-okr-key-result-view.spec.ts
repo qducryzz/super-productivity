@@ -134,8 +134,27 @@ test('switches a project between its task list and its key results', async ({
   await expect(group('备份恢复通过验收')).toBeVisible();
   await expect(group('No key result')).toContainText('Update onboarding copy');
   await expect(group('No key result')).not.toContainText('Fix flaky login test');
-  // Creating linked tasks needs the designated desktop.
-  await expect(page.locator('project-okr-add-task form')).toHaveCount(0);
+  const taskIn = (title: string, taskTitle: string): Locator =>
+    group(title).locator('task').filter({ hasText: taskTitle });
+  // A key result's "Add task" opens the regular add-task bar; the new task is
+  // linked to that key result. It writes only the task, so the web can too.
+  const globalBar = page.locator('add-task-bar.global .main-input');
+  await group('备份恢复通过验收')
+    .getByRole('button', { name: 'Add task to this key result' })
+    .click();
+  await expect(globalBar).toBeFocused();
+  await globalBar.fill('Rehearse the restore');
+  await globalBar.press('Enter');
+  await expect(taskIn('备份恢复通过验收', 'Rehearse the restore')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(globalBar).toHaveCount(0);
+  expect(await okrRefOf(page, 'Rehearse the restore')).toEqual({
+    noteId: note.id,
+    krId: 'KR-2',
+  });
+  // Adding a goal or key result edits notes, which needs the designated desktop.
+  await expect(page.locator('project-okr-add-goal form')).toHaveCount(0);
+  await expect(page.locator('project-okr-add-bar form')).toHaveCount(0);
   if (process.env.SP_OKR_E2E_CAPTURE === '1') {
     await page.screenshot({
       animations: 'disabled',
@@ -144,8 +163,6 @@ test('switches a project between its task list and its key results', async ({
   }
 
   // Dragging relinks on the web too: it writes the task, never the note.
-  const taskIn = (title: string, taskTitle: string): Locator =>
-    group(title).locator('task').filter({ hasText: taskTitle });
   const reviewBefore = noteFrom(await requestNote(page, 'GET', note.id)).content;
   await dragTask(
     page,
@@ -181,8 +198,26 @@ test('switches a project between its task list and its key results', async ({
   await expect(panel.locator('.more-btn')).toHaveCount(0);
   await expect(panel.locator('form')).toHaveCount(0);
   await expect(page.locator('project-okr-add-bar form')).toHaveCount(0);
-  await page.locator('project-okr-view-header button').click();
+  await page.locator('project-okr-view-header button').first().click();
   await expect(panel).toContainText('提高核心流程的可靠性');
+
+  // A second goal (its own review note) shows below the first with its own
+  // key results; the same key-result ids stay apart.
+  const second = noteFrom(
+    await requestNote(page, 'POST', undefined, {
+      content: template
+        .replace('提高核心流程的可靠性', '扩大社区')
+        .replace('降低核心流程错误率', '论坛上线')
+        .replace('备份恢复通过验收', '新成员入门'),
+      projectId: NOTE_TEST_PROJECT,
+    }),
+  );
+  await expect(page.locator('project-okr-view-header')).toHaveCount(2);
+  await expect(page.locator('project-okr-view-header').nth(1)).toContainText('扩大社区');
+  await linkTask(page, 'Update onboarding copy', { noteId: second.id, krId: 'KR-2' });
+  await expect(taskIn('新成员入门', 'Update onboarding copy')).toBeVisible();
+  await expect(taskIn('备份恢复通过验收', 'Update onboarding copy')).toHaveCount(0);
+  await linkTask(page, 'Update onboarding copy', { noteId: note.id, krId: 'KR-2' });
 
   // The choice is this device's view state and survives a reload, as do the links.
   await page.reload();

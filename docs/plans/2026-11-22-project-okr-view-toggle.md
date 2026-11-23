@@ -26,7 +26,7 @@ Sources are the vendor docs already cited in the sibling plans (checked 2026-11)
 
 **One state, two entry points.** "Show by key result" is the existing customizer state `group = keyResult`, kept per project in local storage like every other grouping. It is never synced. The Group by menu (A) and a title-bar button (B) both set it. Choosing another grouping turns it off. No new persisted fields, op types or schema bump.
 
-**Where it applies.** It is offered only in a project with exactly one review note that parses. If the note disappears or stops parsing while selected, the list renders ungrouped and the menu still shows the stored choice so it can be cleared.
+**Where it applies.** It is offered in a project with at least one review note that parses; each such note is one goal, shown with its own key results (see the multi-goal follow-up in `2026-11-22-project-okr-editing.md`). If the note disappears or stops parsing while selected, the list renders ungrouped and the menu still shows the stored choice so it can be cleared.
 
 **Grouping.** A pure function groups the project's undone top-level tasks (after the customizer filter and sort) into one group per KR in definition order. Groups are shown even when empty, so they are drop targets. A task whose `okrRef` names this note and an existing KR goes to that group. Everything else goes to a final **No key result** group, which is always shown so a task can be dragged there to unlink it. Subtasks render under their parent as usual.
 

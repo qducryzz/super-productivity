@@ -1463,29 +1463,50 @@ describe('TaskListComponent', () => {
 
     it('relinks the task to the target key result without reordering', async () => {
       await component.drop(
-        dropEvent(keyResultGroup('KR-1'), keyResultGroup('KR-2', [{ id: 'other' }])),
+        dropEvent(
+          keyResultGroup('goal:KR-1'),
+          keyResultGroup('goal:KR-2', [{ id: 'other' }]),
+        ),
       );
-      expect(moveTaskToKeyResult).toHaveBeenCalledOnceWith('test-context', 't1', 'KR-2');
+      expect(moveTaskToKeyResult).toHaveBeenCalledOnceWith('test-context', 't1', {
+        noteId: 'goal',
+        krId: 'KR-2',
+      });
       expect(store.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('relinks the task to the same key result id of another goal', async () => {
+      await component.drop(
+        dropEvent(keyResultGroup('goal:KR-1'), keyResultGroup('other-goal:KR-1')),
+      );
+      expect(moveTaskToKeyResult).toHaveBeenCalledOnceWith('test-context', 't1', {
+        noteId: 'other-goal',
+        krId: 'KR-1',
+      });
     });
 
     it('unlinks the task when dropped into "No key result"', async () => {
       await component.drop(
-        dropEvent(keyResultGroup('KR-1'), keyResultGroup(NO_KEY_RESULT_GROUP_ID)),
+        dropEvent(keyResultGroup('goal:KR-1'), keyResultGroup(NO_KEY_RESULT_GROUP_ID)),
       );
       expect(moveTaskToKeyResult).toHaveBeenCalledOnceWith('test-context', 't1', null);
     });
 
     it('reorders within one key result group', async () => {
       await component.drop(
-        dropEvent(keyResultGroup('KR-1'), keyResultGroup('KR-1', [{ id: 'other' }])),
+        dropEvent(
+          keyResultGroup('goal:KR-1'),
+          keyResultGroup('goal:KR-1', [{ id: 'other' }]),
+        ),
       );
       expect(moveTaskToKeyResult).not.toHaveBeenCalled();
       expect(store.dispatch).toHaveBeenCalled();
     });
 
     it('does not relink a list from outside the key-result view', async () => {
-      await component.drop(dropEvent(keyResultGroup(undefined), keyResultGroup('KR-2')));
+      await component.drop(
+        dropEvent(keyResultGroup(undefined), keyResultGroup('goal:KR-2')),
+      );
       expect(moveTaskToKeyResult).not.toHaveBeenCalled();
     });
   });

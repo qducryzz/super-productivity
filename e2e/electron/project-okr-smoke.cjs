@@ -348,16 +348,18 @@ async function run() {
     const restoreGroup = krGroup('Backup restored');
     await expect(successGroup).toContainText('76 %');
     const reviewBeforeTasks = await readNote();
+    // A key result's "Add task" row opens the regular add-task bar, the one
+    // the header's + opens. Filled like the other E2E helpers do: the bar
+    // reads its parsed title, which lags behind machine-speed typing.
+    const globalBar = page.locator('add-task-bar.global .main-input');
     const addTo = async (group, title) => {
-      // A real click on the row's plus (it looks like a button) and real
-      // typing, as a person adds a task: `fill` skips both.
-      const field = group.getByLabel('Add task to this key result');
-      await group.locator('project-okr-add-task mat-icon').first().click();
-      await expect(field).toBeFocused();
-      await page.keyboard.type(title);
-      await page.keyboard.press('Enter');
-      await expect(field).toHaveValue('');
+      await group.getByRole('button', { name: 'Add task to this key result' }).click();
+      await expect(globalBar).toBeFocused();
+      await globalBar.fill(title);
+      await globalBar.press('Enter');
       await expect(taskIn(group, title)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(globalBar).toHaveCount(0);
     };
     await addTo(successGroup, 'Profile offline sync');
     await addTo(restoreGroup, 'Verify the restore drill');
@@ -630,6 +632,57 @@ async function run() {
       return taskData;
     }, childId);
     assert.deepEqual(family, { child: 'Unlisted child', parent: 'Family under review' });
+
+    // A second goal gets its own header, key results and add-key-result bar,
+    // in a review note of its own; its tasks link to that note.
+    if (await panel.count()) await closePanel();
+    const goalInput = page.locator('project-okr-add-goal input');
+    await goalInput.fill('Grow the community');
+    await goalInput.press('Enter');
+    await expect(panel.locator('task-title')).toContainText('Grow the community');
+    await expect(page.locator('project-okr-view-header')).toHaveCount(2);
+    const goalSection = (title) =>
+      page.locator('section.okr-goal').filter({
+        has: page.locator('project-okr-view-header', { hasText: title }),
+      });
+    const growth = goalSection('Grow the community');
+    const growthBar = growth.locator('project-okr-add-bar input');
+    await growthBar.fill('Forum is live');
+    await growthBar.press('Enter');
+    const criteria = panel.getByLabel('Acceptance criteria');
+    await expect(criteria).toBeFocused();
+    await criteria.fill('Posts load for a new member');
+    await savePanel();
+    await expect(panel.locator('.draft-title')).toHaveCount(0);
+    const forum = growth.locator('collapsible.task-section').filter({
+      hasText: 'Forum is live',
+    });
+    await expect(forum).toBeVisible();
+    await expect(goalSection('A safer offline workflow')).not.toContainText(
+      'Forum is live',
+    );
+    await closePanel();
+    await addTo(forum, 'Write the welcome post');
+    const forumRef = await linkOf('Write the welcome post');
+    assert.notEqual(forumRef.noteId, approved.noteId);
+    assert.ok((await getNote(forumRef.noteId)).content.includes(forumRef.krId));
+    if (isCapture) {
+      await page.screenshot({
+        animations: 'disabled',
+        path: path.join(screenshots, 'desktop-two-goals.png'),
+      });
+    }
+
+    // Removing a goal keeps its tasks; they show under "No key result".
+    await growth.locator('project-okr-view-header').click();
+    await expect(panel.locator('task-title')).toContainText('Grow the community');
+    await panel.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Remove goal' }).click();
+    await confirmBox.getByRole('button', { name: 'Remove goal' }).click();
+    await expect(page.locator('project-okr-view-header')).toHaveCount(1);
+    await expect(
+      taskIn(krGroup('No key result'), 'Write the welcome post'),
+    ).toBeVisible();
     console.log('Desktop OKR smoke passed');
   } finally {
     await app?.close();

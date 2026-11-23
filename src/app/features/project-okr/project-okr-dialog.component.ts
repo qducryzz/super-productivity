@@ -22,24 +22,26 @@ import { firstValueFrom } from 'rxjs';
 import {
   parseReview,
   readReviewRemarks,
-  saveReviewDefinition,
 } from '../../../../electron/shared-with-frontend/project-okr-format.mjs';
 import type { ProjectOkrMaintenanceResult } from '../../../../electron/shared-with-frontend/project-okr-maintenance.model';
 import { T } from '../../t.const';
 import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.component';
-import { Note } from '../note/note.model';
 import { DialogViewArchivedTaskComponent } from '../tasks/dialog-view-archived-task/dialog-view-archived-task.component';
 import { SelectTaskMinimalComponent } from '../tasks/select-task/select-task-minimal/select-task-minimal.component';
 import { Task } from '../tasks/task.model';
 import { ProjectOkrService } from './project-okr.service';
 import { ProjectOkrPanelService } from './project-okr-panel.service';
-import { oneLine } from './project-okr-draft.util';
+import { ProjectOkrEditorService } from './project-okr-editor.service';
+import { okrErrorMessage } from './project-okr-draft.util';
+import { findProjectReviewNotes } from './project-okr-view.util';
 import { TaskViewCustomizerService } from '../task-view-customizer/task-view-customizer.service';
 
 /**
- * Creating a review, automatic maintenance, task links and link history.
- * Editing the goal and key results happens in the detail panel
- * (`ProjectOkrPanelComponent`); this dialog only opens it.
+ * Adding a goal, and per goal: automatic maintenance, task links and link
+ * history. A project can have several goals (one review note each); the
+ * dialog shows one at a time and lets the user switch. Editing a goal and its
+ * key results happens in the detail panel (`ProjectOkrPanelComponent`); this
+ * dialog only opens it.
  */
 type EditMode = 'create' | null;
 
@@ -64,17 +66,41 @@ export class ProjectOkrDialogComponent {
   private readonly _ref = inject(MatDialogRef<ProjectOkrDialogComponent>);
   private readonly _reviews = inject(ProjectOkrService);
   private readonly _panel = inject(ProjectOkrPanelService);
+  private readonly _editor = inject(ProjectOkrEditorService);
   private readonly _customizer = inject(TaskViewCustomizerService);
-  private _baseline?: Note;
 
-  readonly data = inject<{ projectId: string; title: string }>(MAT_DIALOG_DATA);
+  readonly data = inject<{ projectId: string; title: string; noteId?: string }>(
+    MAT_DIALOG_DATA,
+  );
   readonly T = T;
   readonly labels = T.F.NOTE.OKR;
   readonly isDesktop = this._reviews.isDesktop;
   readonly canManage = this._reviews.canManage;
-  readonly notes = computed(() => this._reviews.reviewNotes(this.data.projectId));
-  readonly note = computed(() =>
-    this.notes().length === 1 ? this.notes()[0] : undefined,
+  /** The project's goals, oldest first, as in the task list. */
+  readonly notes = computed(() =>
+    findProjectReviewNotes(
+      this._reviews.reviewNotes(this.data.projectId),
+      this.data.projectId,
+    ),
+  );
+  readonly selectedNoteId = signal<string | undefined>(this.data.noteId);
+  /** The goal shown: the chosen one while it exists, else the first. */
+  readonly note = computed(() => {
+    const notes = this.notes();
+    return notes.find(({ id }) => id === this.selectedNoteId()) ?? notes[0];
+  });
+  /** Each goal's title for the switcher; a broken note shows as invalid. */
+  readonly goals = computed(() =>
+    this.notes().map((note) => {
+      try {
+        return {
+          id: note.id,
+          objective: parseReview(note.content, { allowDraft: true }).objective,
+        };
+      } catch {
+        return { id: note.id, objective: undefined };
+      }
+    }),
   );
   readonly review = computed(() => {
     const content = this.note()?.content;
@@ -152,26 +178,44 @@ export class ProjectOkrDialogComponent {
     });
   }
 
+  selectGoal(noteId: string): void {
+    if (this.note()?.id === noteId) return;
+    this.selectedNoteId.set(noteId);
+    this.history.set(undefined);
+    this.dismissedDeleted.set([]);
+    this.addingTaskTo.set(undefined);
+    this.maintenance.set(undefined);
+    this.feedback.set(undefined);
+  }
+
   startCreate(): void {
     this._start('create');
     this.objectiveDraft = '';
   }
 
   /**
-   * Creates the review with its goal only, then shows the key-result view and
-   * the goal's detail panel, where key results are added.
+   * Adds a goal (a new review note with its objective only), then shows the
+   * key-result view and the goal's detail panel, where key results are added.
    */
   async saveCreate(): Promise<void> {
-    const objective = oneLine(this.objectiveDraft);
-    if (!objective) return;
-    let content: string;
+    if (!this.objectiveDraft.trim() || this.busy()) return;
+    this.busy.set(true);
+    this.feedback.set(undefined);
     try {
-      content = saveReviewDefinition(null, objective, []);
-    } catch {
-      this.feedback.set(this.labels.INVALID_FIELDS);
-      return;
+      const { noteId, reason } = await this._editor.addGoal(
+        this.data.projectId,
+        this.objectiveDraft,
+      );
+      if (!noteId) {
+        this.feedback.set(okrErrorMessage(reason));
+        return;
+      }
+      this.selectedNoteId.set(noteId);
+      this.editMode.set(null);
+      this._ref.disableClose = false;
+    } finally {
+      this.busy.set(false);
     }
-    if (!(await this._save(content, false))) return;
     if (!this._customizer.isGroupedByKeyResult())
       this._customizer.toggleKeyResultGrouping();
     this.openInPanel(null);
@@ -180,10 +224,12 @@ export class ProjectOkrDialogComponent {
   /** Closes the dialog and opens the goal (`null`) or a key result in the detail panel. */
   openInPanel(krId: string | null): void {
     const projectId = this.data.projectId;
+    const noteId = this.note()?.id;
+    if (!noteId) return;
     this._panel.open(
       krId === null
-        ? { kind: 'goal', projectId }
-        : { kind: 'keyResult', projectId, krId },
+        ? { kind: 'goal', projectId, noteId }
+        : { kind: 'keyResult', projectId, noteId, krId },
     );
     this._ref.close();
   }
@@ -299,42 +345,8 @@ export class ProjectOkrDialogComponent {
 
   private _start(mode: EditMode): void {
     this._ref.disableClose = true;
-    this._baseline = this.note();
     this.feedback.set(undefined);
     this.editMode.set(mode);
-  }
-
-  private async _save(content: string, pause: boolean): Promise<boolean> {
-    if (this.busy()) return false;
-    this.busy.set(true);
-    this.feedback.set(undefined);
-    try {
-      const error = await this._reviews.saveReview(
-        this.data.projectId,
-        this._baseline,
-        content,
-        pause,
-      );
-      const note = this.note();
-      if ((pause || error) && note) {
-        this.maintenance.set(
-          await this._reviews.maintenance({
-            action: 'inspect',
-            projectId: this.data.projectId,
-            noteId: note.id,
-          }),
-        );
-      }
-      if (error) {
-        this._showError(error);
-        return false;
-      }
-      this.editMode.set(null);
-      this._ref.disableClose = false;
-      return true;
-    } finally {
-      this.busy.set(false);
-    }
   }
 
   private _confirm(

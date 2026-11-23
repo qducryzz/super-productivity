@@ -357,23 +357,24 @@ button.status-chip {
   display: flex;
   align-items: center;
   gap: var(--s);
+  width: 100%;
   padding: var(--s-half) var(--s);
   border: 1px dashed var(--divider-color);
   border-radius: var(--card-border-radius);
+  background: none;
   color: var(--text-color-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 
-  &:focus-within {
-    border-color: var(--c-primary);
+  &:hover {
+    border-color: var(--text-color-muted);
+    color: var(--text-color);
   }
 
-  input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: none;
-    background: transparent;
-    color: var(--text-color);
-    font: inherit;
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
   }
 }
 

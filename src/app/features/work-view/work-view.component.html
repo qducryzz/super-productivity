@@ -157,88 +157,135 @@
                conditions to know which ones are on screen. (#8780) -->
           @if (customizedUndoneTasks(); as customized) {
             @if (customized.groups) {
-              @let okrView = customized.okrView;
-              @if (okrView) {
-                <project-okr-view-header
-                  [view]="okrView"
-                  [projectId]="okrView.projectId"
-                ></project-okr-view-header>
-              }
-              <!-- Key results reorder by their titles (desktop note owner only);
-                   "No key result" stays last. -->
-              <div
-                class="task-groups"
-                cdkDropList
-                cdkDropListLockAxis="y"
-                [cdkDropListDisabled]="!okrView || !canReorderKeyResults"
-                [cdkDropListEnterPredicate]="acceptKeyResultDragOnly"
-                [cdkDropListSortPredicate]="keepNoKeyResultLast"
-                (cdkDropListDropped)="okrView && dropKeyResult(okrView, $event)"
-              >
-                @for (group of customized.groups; track group.key) {
-                  <collapsible
-                    class="task-section"
-                    cdkDrag
-                    [cdkDragData]="{ okrKrId: group.keyResult?.krId }"
-                    [cdkDragDisabled]="
-                      !okrView || !group.keyResult || !canReorderKeyResults
-                    "
-                    [cdkDragStartDelay]="dragDelayForTouch()"
-                    [isTitleDragHandle]="
-                      !!okrView && !!group.keyResult && canReorderKeyResults
-                    "
-                    [title]="
-                      group.keyResultId === undefined
-                        ? (group.key | scheduledDateGroup: todayStr())
-                        : group.keyResult
-                          ? group.keyResult.definition.title
-                          : (T.F.TASK_VIEW.CUSTOMIZER.GROUP_NO_KEY_RESULT | translate)
-                    "
-                    [isIconBefore]="true"
-                    [isExpanded]="
-                      !customizerService.collapsedGroupIds().includes(group.key)
-                    "
-                    (isExpandedChange)="customizerService.toggleGroupExpansion(group.key)"
-                    [isGroup]="true"
-                    [isToggleOnIconOnly]="!!group.keyResult"
-                    (headerClick)="
-                      okrView &&
-                        group.keyResult &&
-                        openKeyResult(okrView.projectId, group.keyResult.krId)
-                    "
-                  >
-                    @if (okrView && group.keyResult) {
-                      <project-okr-result-summary
-                        actions
-                        [keyResult]="group.keyResult"
-                        [projectId]="okrView.projectId"
-                      ></project-okr-result-summary>
-                    }
-                    @if (group.keyResult; as keyResult) {
-                      <project-okr-result-detail
-                        [keyResult]="keyResult"
-                      ></project-okr-result-detail>
-                    }
-                    <task-list
-                      [tasks]="group.tasks"
-                      listId="PARENT"
-                      listModelId="UNDONE"
-                      [groupTagId]="group.tagId"
-                      [groupKeyResultId]="group.keyResultId"
-                    ></task-list>
-                    @if (okrView && group.keyResult) {
-                      <project-okr-add-task
-                        [projectId]="okrView.projectId"
-                        [keyResultId]="group.keyResult.krId"
-                      ></project-okr-add-task>
-                    }
-                  </collapsible>
+              @if (customized.okrGoals; as goals) {
+                <!-- The key-result view: one block per goal (its header, its
+                     key results and its add-key-result bar), then the tasks
+                     of no goal's key result, then a row to add a goal. Key
+                     results reorder by their titles within their goal
+                     (desktop note owner only). -->
+                @for (goal of goals; track goal.view.noteId) {
+                  @let view = goal.view;
+                  <section class="okr-goal">
+                    <project-okr-view-header
+                      [view]="view"
+                      [projectId]="view.projectId"
+                    ></project-okr-view-header>
+                    <div
+                      class="task-groups"
+                      cdkDropList
+                      cdkDropListLockAxis="y"
+                      [cdkDropListData]="view.noteId"
+                      [cdkDropListDisabled]="!canReorderKeyResults"
+                      [cdkDropListEnterPredicate]="acceptKeyResultOfGoal"
+                      (cdkDropListDropped)="dropKeyResult(view, $event)"
+                    >
+                      @for (group of goal.groups; track group.key) {
+                        @let keyResult = group.keyResult!;
+                        <collapsible
+                          class="task-section"
+                          cdkDrag
+                          [cdkDragData]="{
+                            okrNoteId: view.noteId,
+                            okrKrId: keyResult.krId,
+                          }"
+                          [cdkDragDisabled]="!canReorderKeyResults"
+                          [cdkDragStartDelay]="dragDelayForTouch()"
+                          [isTitleDragHandle]="canReorderKeyResults"
+                          [title]="keyResult.definition.title"
+                          [isIconBefore]="true"
+                          [isExpanded]="
+                            !customizerService.collapsedGroupIds().includes(group.key)
+                          "
+                          (isExpandedChange)="
+                            customizerService.toggleGroupExpansion(group.key)
+                          "
+                          [isGroup]="true"
+                          [isToggleOnIconOnly]="true"
+                          (headerClick)="
+                            openKeyResult(view.projectId, view.noteId, keyResult.krId)
+                          "
+                        >
+                          <project-okr-result-summary
+                            actions
+                            [keyResult]="keyResult"
+                            [projectId]="view.projectId"
+                            [noteId]="view.noteId"
+                          ></project-okr-result-summary>
+                          <project-okr-result-detail
+                            [keyResult]="keyResult"
+                          ></project-okr-result-detail>
+                          <task-list
+                            [tasks]="group.tasks"
+                            listId="PARENT"
+                            listModelId="UNDONE"
+                            [groupTagId]="group.tagId"
+                            [groupKeyResultId]="group.keyResultId"
+                          ></task-list>
+                          <project-okr-add-task
+                            [projectId]="view.projectId"
+                            [noteId]="view.noteId"
+                            [keyResultId]="keyResult.krId"
+                          ></project-okr-add-task>
+                        </collapsible>
+                      }
+                    </div>
+                    <project-okr-add-bar
+                      [projectId]="view.projectId"
+                      [noteId]="view.noteId"
+                    ></project-okr-add-bar>
+                  </section>
                 }
-              </div>
-              @if (okrView) {
-                <project-okr-add-bar
-                  [projectId]="okrView.projectId"
-                ></project-okr-add-bar>
+                @if (customized.okrUnlinked; as group) {
+                  <div class="task-groups">
+                    <collapsible
+                      class="task-section"
+                      [title]="T.F.TASK_VIEW.CUSTOMIZER.GROUP_NO_KEY_RESULT | translate"
+                      [isIconBefore]="true"
+                      [isExpanded]="
+                        !customizerService.collapsedGroupIds().includes(group.key)
+                      "
+                      (isExpandedChange)="
+                        customizerService.toggleGroupExpansion(group.key)
+                      "
+                      [isGroup]="true"
+                    >
+                      <task-list
+                        [tasks]="group.tasks"
+                        listId="PARENT"
+                        listModelId="UNDONE"
+                        [groupTagId]="group.tagId"
+                        [groupKeyResultId]="group.keyResultId"
+                      ></task-list>
+                    </collapsible>
+                  </div>
+                }
+                <project-okr-add-goal
+                  [projectId]="goals[0].view.projectId"
+                ></project-okr-add-goal>
+              } @else {
+                <div class="task-groups">
+                  @for (group of customized.groups; track group.key) {
+                    <collapsible
+                      class="task-section"
+                      [title]="group.key | scheduledDateGroup: todayStr()"
+                      [isIconBefore]="true"
+                      [isExpanded]="
+                        !customizerService.collapsedGroupIds().includes(group.key)
+                      "
+                      (isExpandedChange)="
+                        customizerService.toggleGroupExpansion(group.key)
+                      "
+                      [isGroup]="true"
+                    >
+                      <task-list
+                        [tasks]="group.tasks"
+                        listId="PARENT"
+                        listModelId="UNDONE"
+                        [groupTagId]="group.tagId"
+                      ></task-list>
+                    </collapsible>
+                  }
+                </div>
               }
             } @else if (sections().length && !customizerService.isCustomized()) {
               @let bySection = undoneTasksBySection();

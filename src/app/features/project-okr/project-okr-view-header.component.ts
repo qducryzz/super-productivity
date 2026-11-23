@@ -16,7 +16,8 @@ import { ProjectOkrService } from './project-okr.service';
 import { isKeyResultMet, type ProjectOkrView } from './project-okr-view.util';
 
 /**
- * The goal above the task list's key-result groups. The met count is a count
+ * A goal above its key-result groups in the task list; a project can have
+ * several, each with its own header. The met count is a count
  * of key results, not a score. The button opens the goal in the detail panel,
  * read-only where note edits are not allowed.
  */
@@ -98,6 +99,10 @@ export class ProjectOkrViewHeaderComponent {
   // the button stays as the keyboard way in.
   @HostListener('click')
   openGoal(): void {
-    this._panel.open({ kind: 'goal', projectId: this.projectId() });
+    this._panel.open({
+      kind: 'goal',
+      projectId: this.projectId(),
+      noteId: this.view().noteId,
+    });
   }
 }

@@ -2079,13 +2079,15 @@ describe('TaskViewCustomizerService', () => {
           requestAnimationFrame(() => result$.pipe(take(1)).subscribe(resolve));
         });
 
-      it('is offered only while the project has a valid review', () => {
+      it('is offered while the project has at least one valid goal', () => {
         const types = (): (GROUP_OPTION_TYPE | null)[] =>
           testService.availableGroupOptions().map((opt) => opt.type);
         expect(types()).not.toContain(GROUP_OPTION_TYPE.keyResult);
         setNotes([reviewNote]);
         expect(types()).toContain(GROUP_OPTION_TYPE.keyResult);
-        setNotes([reviewNote, { ...reviewNote, id: 'duplicate' }]);
+        setNotes([reviewNote, { ...reviewNote, id: 'second' }]);
+        expect(types()).toContain(GROUP_OPTION_TYPE.keyResult);
+        setNotes([{ ...reviewNote, content: '<!-- sp-okr:v1 -->\nbroken' }]);
         expect(types()).not.toContain(GROUP_OPTION_TYPE.keyResult);
       });
 
@@ -2098,8 +2100,8 @@ describe('TaskViewCustomizerService', () => {
           linked('first', 'KR-1'),
         ]);
         expect(result.groups!.map((g) => [g.key, g.keyResultId, g.tagId])).toEqual([
-          ['KR-1', 'KR-1', null],
-          ['KR-2', 'KR-2', null],
+          ['review:KR-1', 'review:KR-1', null],
+          ['review:KR-2', 'review:KR-2', null],
           [NO_KEY_RESULT_GROUP_ID, NO_KEY_RESULT_GROUP_ID, null],
         ]);
         expect(result.groups!.map((g) => g.tasks.map((t) => t.id))).toEqual([
@@ -2111,12 +2113,52 @@ describe('TaskViewCustomizerService', () => {
         expect(result.groups![2].keyResult).toBeUndefined();
         // The search reveal opens collapsed groups through `grouped`.
         expect(Object.keys(result.grouped!)).toEqual([
-          'KR-1',
-          'KR-2',
+          'review:KR-1',
+          'review:KR-2',
           NO_KEY_RESULT_GROUP_ID,
         ]);
-        expect(result.okrView?.objective).toBe('Reliable core flow');
+        expect(result.okrGoals!.map((goal) => goal.view.objective)).toEqual([
+          'Reliable core flow',
+        ]);
+        expect(result.okrGoals![0].groups).toEqual(result.groups!.slice(0, 2));
+        expect(result.okrUnlinked).toBe(result.groups![2]);
         expect(testService.isGroupedByKeyResult()).toBeTrue();
+      });
+
+      it('shows each goal with its own key results', async () => {
+        const second: Note = {
+          ...reviewNote,
+          id: 'growth',
+          created: 2,
+          content: saveReviewDefinition(null, 'Grow the community', [
+            {
+              krId: 'KR-1',
+              definition: { type: 'acceptance', title: 'Forum', acceptanceCriteria: 'C' },
+            },
+          ]),
+        };
+        setNotes([second, reviewNote]);
+        testService.setGroup(keyResultOption);
+        const result = await firstCustomized([
+          { ...projectATask, id: 'forum', okrRef: { noteId: 'growth', krId: 'KR-1' } },
+          linked('first', 'KR-1'),
+        ]);
+        expect(
+          result.okrGoals!.map((goal) => [
+            goal.view.objective,
+            goal.groups.map((g) => [g.key, g.noteId, g.tasks.map((t) => t.id)]),
+          ]),
+        ).toEqual([
+          [
+            'Reliable core flow',
+            [
+              ['review:KR-1', 'review', ['first']],
+              ['review:KR-2', 'review', []],
+            ],
+          ],
+          ['Grow the community', [['growth:KR-1', 'growth', ['forum']]]],
+        ]);
+        expect(result.okrUnlinked!.tasks).toEqual([]);
       });
 
       it('shows the plain list while the stored choice has no valid review', async () => {

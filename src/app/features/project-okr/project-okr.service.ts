@@ -23,7 +23,7 @@ import { Task, TaskOkrRef } from '../tasks/task.model';
 import { TaskService } from '../tasks/task.service';
 import { getDeadlineAutoPlanFields } from '../tasks/util/get-deadline-auto-plan-fields';
 import { WorkContextType } from '../work-context/work-context.model';
-import { isReviewNote } from './project-okr-view.util';
+import { isReviewNote, type KeyResultRef } from './project-okr-view.util';
 
 export interface KrDeleteScope {
   roots: readonly string[];
@@ -45,6 +45,7 @@ export class ProjectOkrService {
   readonly canManage =
     this.isDesktop && typeof window.ea?.projectOkrMaintenance === 'function';
 
+  /** The project's review notes, one per goal. */
   reviewNotes(projectId: string): Note[] {
     return this._allNotes().filter(
       (note) => note.projectId === projectId && isReviewNote(note),
@@ -113,9 +114,12 @@ export class ProjectOkrService {
   ): Promise<string | undefined> {
     if (!this.canManage) return 'upgrade_required';
     if (!baseline) {
-      if (this.reviewNotes(projectId).length) return 'note_conflict';
+      // A new goal: one more review note in the project.
+      const before = new Set(this.reviewNotes(projectId).map(({ id }) => id));
       this._notes.add({ projectId, content, isPinnedToToday: false }, true);
-      return this.reviewNotes(projectId).some((note) => note.content === content)
+      return this.reviewNotes(projectId).some(
+        (note) => !before.has(note.id) && note.content === content,
+      )
         ? undefined
         : 'note_conflict';
     }
@@ -135,6 +139,16 @@ export class ProjectOkrService {
     ).status === 'saved'
       ? undefined
       : 'note_conflict';
+  }
+
+  /**
+   * Deletes a goal's review note. Its tasks keep their link, which no longer
+   * matches a goal, so they show under "No key result".
+   */
+  removeGoal(note: Note): boolean {
+    if (!this.canManage || !this._currentReview(note)) return false;
+    this._notes.remove(note);
+    return !this.reviewNotes(note.projectId ?? '').some(({ id }) => id === note.id);
   }
 
   linkTask(note: Note, krId: string, taskId: string): boolean {
@@ -168,7 +182,8 @@ export class ProjectOkrService {
 
   /**
    * Drop target of the task list's key-result view: links a top-level task of
-   * the project to `krId`, replacing any current link, or unlinks it (`null`).
+   * the project to a goal's key result, replacing any current link (to this
+   * goal or another), or unlinks it (`null`).
    * The drop names its target, so unlike `linkTask` an existing link does not
    * block it. One TASK update at most; returns whether the link now matches.
    *
@@ -176,27 +191,29 @@ export class ProjectOkrService {
    * ordinary synced task field, never the review note. Note edits keep needing
    * the designated desktop (`canManage`).
    */
-  moveTaskToKeyResult(projectId: string, taskId: string, krId: string | null): boolean {
-    const notes = this.reviewNotes(projectId);
-    if (notes.length !== 1) return false;
-    const note = notes[0];
+  moveTaskToKeyResult(
+    projectId: string,
+    taskId: string,
+    target: KeyResultRef | null,
+  ): boolean {
     const candidate = this._taskEntities()[taskId];
     const task =
       candidate?.id === taskId && candidate.projectId === projectId && !candidate.parentId
         ? candidate
         : undefined;
-    const review = this._currentReview(note);
-    if (!task || !review || (krId !== null && !review.progressSections.has(krId))) {
-      return false;
-    }
-    if (krId === null) {
+    if (!task) return false;
+    if (target === null) {
       if (!task.okrRef) return true;
       this._tasks.update(taskId, { okrRef: null });
       return this._taskEntities()[taskId]?.okrRef === null;
     }
-    if (this._matches(task, note.id, krId)) return true;
-    this._tasks.update(taskId, { okrRef: { noteId: note.id, krId } });
-    return this._matches(this._taskEntities()[taskId], note.id, krId);
+    const note = this.reviewNotes(projectId).find(({ id }) => id === target.noteId);
+    const review = note && this._currentReview(note);
+    if (!review?.progressSections.has(target.krId)) return false;
+    const { noteId, krId } = target;
+    if (this._matches(task, noteId, krId)) return true;
+    this._tasks.update(taskId, { okrRef: { noteId, krId } });
+    return this._matches(this._taskEntities()[taskId], noteId, krId);
   }
 
   addTask(note: Note, krId: string, rawTitle: string): boolean {
@@ -232,12 +249,6 @@ export class ProjectOkrService {
       }),
     );
     return !!this._taskEntities()[task.id];
-  }
-
-  /** `addTask` for the project's single review note, from the task list's key-result view. */
-  addTaskToKeyResult(projectId: string, krId: string, rawTitle: string): boolean {
-    const notes = this.reviewNotes(projectId);
-    return notes.length === 1 && this.addTask(notes[0], krId, rawTitle);
   }
 
   toggleTaskDone(note: Note, krId: string, taskId: string): boolean {
@@ -311,11 +322,14 @@ export class ProjectOkrService {
     return ref?.noteId === noteId && ref.krId === krId;
   }
 
+  /** The goal's review as the store holds it now, or `undefined` once it is gone or broken. */
   private _currentReview(note: Note): ProjectReview | undefined {
-    const current = this.reviewNotes(note.projectId ?? '');
-    if (current.length !== 1 || current[0].id !== note.id) return undefined;
+    const current = this.reviewNotes(note.projectId ?? '').find(
+      ({ id }) => id === note.id,
+    );
+    if (!current) return undefined;
     try {
-      return parseReview(current[0].content, { allowDraft: true });
+      return parseReview(current.content, { allowDraft: true });
     } catch {
       return undefined;
     }

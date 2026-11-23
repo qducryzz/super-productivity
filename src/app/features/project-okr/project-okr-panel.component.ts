@@ -40,6 +40,7 @@ import {
   okrErrorMessage,
 } from './project-okr-draft.util';
 import { ProjectOkrActionsService } from './project-okr-actions.service';
+import { ProjectOkrAddTaskTargetService } from './project-okr-add-task-target.service';
 import { ProjectOkrEditorService } from './project-okr-editor.service';
 import { ProjectOkrPanelService } from './project-okr-panel.service';
 import { ProjectOkrResultSummaryComponent } from './project-okr-result-summary.component';
@@ -84,6 +85,7 @@ export class ProjectOkrPanelComponent {
   private readonly _okr = inject(ProjectOkrService);
   private readonly _editor = inject(ProjectOkrEditorService);
   private readonly _actions = inject(ProjectOkrActionsService);
+  private readonly _addTaskTarget = inject(ProjectOkrAddTaskTargetService);
   private readonly _matDialog = inject(MatDialog);
   private readonly _projectService = inject(ProjectService);
   private readonly _store = inject(Store);
@@ -97,7 +99,9 @@ export class ProjectOkrPanelComponent {
 
   readonly note = computed(() => {
     const target = this.target();
-    return target ? findProjectReviewNote(this._notes(), target.projectId) : undefined;
+    return target
+      ? findProjectReviewNote(this._notes(), target.projectId, target.noteId)
+      : undefined;
   });
   readonly view = computed(() => {
     const note = this.note();
@@ -182,7 +186,6 @@ export class ProjectOkrPanelComponent {
   evidenceRef = '';
   explanation = '';
   remarksDraft = '';
-  newTaskTitle = '';
   // The note as it was when the open form started; saves compare against it.
   private _baseline = this.note();
   // Form fields carry `#field` and their `name`; the one to focus once rendered.
@@ -286,7 +289,12 @@ export class ProjectOkrPanelComponent {
       if (!note) return;
       const krId = newKeyResultId();
       if (await this._run(() => this._editor.saveKeyResult(note, krId, definition))) {
-        this._panel.show({ kind: 'keyResult', projectId: target.projectId, krId });
+        this._panel.show({
+          kind: 'keyResult',
+          projectId: target.projectId,
+          noteId: target.noteId,
+          krId,
+        });
       }
       return;
     }
@@ -346,7 +354,11 @@ export class ProjectOkrPanelComponent {
     const kr = this.keyResult();
     const target = this.target();
     if (!kr || !target) return;
-    const { message } = await this._actions.resetResult(target.projectId, kr.krId);
+    const { message } = await this._actions.resetResult(
+      target.projectId,
+      target.noteId,
+      kr.krId,
+    );
     this.feedback.set(message);
     await this._refreshMaintenance();
   }
@@ -357,15 +369,29 @@ export class ProjectOkrPanelComponent {
     const kr = this.keyResult();
     const target = this.target();
     if (!kr || !target) return;
-    const { projectId } = target;
-    const { message } = await this._actions.removeKeyResult(projectId, kr.krId, () =>
-      this._panel.show({ kind: 'goal', projectId }),
+    const { projectId, noteId } = target;
+    const { message } = await this._actions.removeKeyResult(
+      projectId,
+      noteId,
+      kr.krId,
+      () => this._panel.show({ kind: 'goal', projectId, noteId }),
     );
     this.feedback.set(message);
     await this._refreshMaintenance();
   }
 
   // ---- goal ----
+
+  async removeGoal(): Promise<void> {
+    const target = this.target();
+    if (!target) return;
+    const { done, message } = await this._actions.removeGoal(
+      target.projectId,
+      target.noteId,
+    );
+    if (done) this._panel.close();
+    else this.feedback.set(message);
+  }
 
   editRemarks(): void {
     if (!this.canManage || !this.note()) return;
@@ -384,12 +410,17 @@ export class ProjectOkrPanelComponent {
   openDialog(): void {
     const projectId = this.target()?.projectId;
     const project = this._projectService.list().find(({ id }) => id === projectId);
-    if (project) void openProjectOkrDialog(this._matDialog, project);
+    if (project) {
+      void openProjectOkrDialog(this._matDialog, project, this.target()?.noteId);
+    }
   }
 
   openKeyResult(krId: string): void {
-    const projectId = this.target()?.projectId;
-    if (projectId) this._panel.show({ kind: 'keyResult', projectId, krId });
+    const target = this.target();
+    if (target) {
+      const { projectId, noteId } = target;
+      this._panel.show({ kind: 'keyResult', projectId, noteId, krId });
+    }
   }
 
   // ---- linked tasks ----
@@ -414,16 +445,13 @@ export class ProjectOkrPanelComponent {
     }
   }
 
+  /** Opens the regular add-task bar, adding linked to this key result. */
   addTask(): void {
     const kr = this.keyResult();
-    const projectId = this.target()?.projectId;
-    if (!kr || !projectId || !this.newTaskTitle.trim()) return;
-    if (this._okr.addTaskToKeyResult(projectId, kr.krId, this.newTaskTitle)) {
-      this.newTaskTitle = '';
-      this.feedback.set(undefined);
-    } else {
-      this.feedback.set(this.labels.TASK_PROJECT_REQUIRED);
-    }
+    const target = this.target();
+    if (!kr || !target) return;
+    const { projectId, noteId } = target;
+    this._addTaskTarget.open({ projectId, noteId, krId: kr.krId });
   }
 
   // ---- shared ----

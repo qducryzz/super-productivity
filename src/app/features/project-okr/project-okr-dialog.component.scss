@@ -55,3 +55,21 @@
 code {
   overflow-wrap: anywhere;
 }
+
+// One button per goal when the project has several; the shown one is marked.
+.goal-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-half);
+  margin-bottom: var(--s);
+
+  .is-current {
+    border-color: var(--c-primary);
+    color: var(--c-primary);
+  }
+}
+
+// "Add goal" sits apart from Close, at the start of the actions.
+.add-goal-btn {
+  margin-right: auto;
+}

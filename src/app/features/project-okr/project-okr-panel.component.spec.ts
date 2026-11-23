@@ -15,6 +15,7 @@ import { selectTaskEntities } from '../tasks/store/task.selectors';
 import { DEFAULT_TASK, Task } from '../tasks/task.model';
 import { emptyKrDraft } from './project-okr-draft.util';
 import { ProjectOkrEditorService } from './project-okr-editor.service';
+import { ProjectOkrAddTaskTargetService } from './project-okr-add-task-target.service';
 import { ProjectOkrPanelComponent } from './project-okr-panel.component';
 import { ProjectOkrPanelService } from './project-okr-panel.service';
 import { ProjectOkrService } from './project-okr.service';
@@ -53,7 +54,9 @@ describe('ProjectOkrPanelComponent', () => {
   let component: ProjectOkrPanelComponent;
   let panel: ProjectOkrPanelService;
 
-  const setup = (canManage = true): void => {
+  let addTaskTarget: jasmine.SpyObj<ProjectOkrAddTaskTargetService>;
+  const setup = (canManage = true, notes: Note[] = [note]): void => {
+    addTaskTarget = jasmine.createSpyObj('ProjectOkrAddTaskTargetService', ['open']);
     editor = jasmine.createSpyObj('ProjectOkrEditorService', [
       'renameGoal',
       'saveKeyResult',
@@ -72,7 +75,7 @@ describe('ProjectOkrPanelComponent', () => {
       providers: [
         provideMockStore({
           selectors: [
-            { selector: selectAllNotes, value: [note] },
+            { selector: selectAllNotes, value: notes },
             { selector: selectTaskEntities, value: { task: linked } },
           ],
         }),
@@ -89,6 +92,7 @@ describe('ProjectOkrPanelComponent', () => {
         { provide: ProjectService, useValue: { list: () => [] } },
         { provide: MentionConfigService, useValue: { mentionConfig$: EMPTY } },
         { provide: SnackService, useValue: { open: jasmine.createSpy('snack') } },
+        { provide: ProjectOkrAddTaskTargetService, useValue: addTaskTarget },
       ],
     });
     spyOn(TestBed.inject(MockStore), 'dispatch');
@@ -101,7 +105,12 @@ describe('ProjectOkrPanelComponent', () => {
     fixture.detectChanges();
     return fixture.nativeElement;
   };
-  const keyResult = { kind: 'keyResult', projectId: 'project', krId: 'KR-1' } as const;
+  const keyResult = {
+    kind: 'keyResult',
+    projectId: 'project',
+    noteId: 'note',
+    krId: 'KR-1',
+  } as const;
 
   it('shows a key result as rows with its linked tasks', () => {
     setup();
@@ -173,6 +182,7 @@ describe('ProjectOkrPanelComponent', () => {
     show({
       kind: 'draft',
       projectId: 'project',
+      noteId: 'note',
       draft: { ...emptyKrDraft(), type: 'acceptance', title: 'Restore works' },
     });
     expect(component.editing()).toBe('definition');
@@ -188,12 +198,17 @@ describe('ProjectOkrPanelComponent', () => {
       type: 'acceptance',
       acceptanceCriteria: 'Drill passes',
     });
-    expect(panel.target()).toEqual({ kind: 'keyResult', projectId: 'project', krId });
+    expect(panel.target()).toEqual({
+      kind: 'keyResult',
+      projectId: 'project',
+      noteId: 'note',
+      krId,
+    });
   });
 
   it('renames the goal and saves review notes', async () => {
     setup();
-    show({ kind: 'goal', projectId: 'project' });
+    show({ kind: 'goal', projectId: 'project', noteId: 'note' });
     await component.renameGoal('A calm core flow', true);
     expect(editor.renameGoal).toHaveBeenCalledOnceWith(note, 'A calm core flow');
     component.editRemarks();
@@ -204,11 +219,37 @@ describe('ProjectOkrPanelComponent', () => {
 
   it('lists the key results on the goal and opens one on click', () => {
     setup();
-    const host = show({ kind: 'goal', projectId: 'project' });
+    const host = show({ kind: 'goal', projectId: 'project', noteId: 'note' });
     const line = host.querySelector<HTMLElement>('.kr-line')!;
     expect(line.textContent).toContain('Lower error rate');
     line.click();
     expect(panel.target()).toEqual(keyResult);
+  });
+
+  it('shows the goal its target names when the project has several', () => {
+    const second: Note = {
+      ...note,
+      id: 'second',
+      created: 2,
+      content: saveReviewDefinition(null, 'Grow the community', []),
+    };
+    setup(true, [note, second]);
+    const host = show({ kind: 'goal', projectId: 'project', noteId: 'second' });
+    expect(component.note()).toBe(second);
+    expect(host.querySelectorAll('.kr-line').length).toBe(0);
+    show(keyResult);
+    expect(component.note()).toBe(note);
+  });
+
+  it('adds a task through the regular add-task bar, linked to the key result', () => {
+    setup();
+    const host = show(keyResult);
+    host.querySelector<HTMLElement>('.add-task')!.click();
+    expect(addTaskTarget.open).toHaveBeenCalledOnceWith({
+      projectId: 'project',
+      noteId: 'note',
+      krId: 'KR-1',
+    });
   });
 
   it('starts recording a result from a click on the result', () => {
@@ -228,7 +269,8 @@ describe('ProjectOkrPanelComponent', () => {
     setup(false);
     const host = show(keyResult);
     expect(host.querySelector('.more-btn')).toBeNull();
-    expect(host.querySelector('.add-task')).toBeNull();
+    // Linking a task writes only the task, so adding one works everywhere.
+    expect(host.querySelector('.add-task')).not.toBeNull();
     component.editDefinition();
     component.editResult();
     expect(component.editing()).toBeNull();

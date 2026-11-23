@@ -27,9 +27,10 @@ export class ProjectOkrActionsService {
   /** Resets a verified result to unverified after a confirmation. */
   async resetResult(
     projectId: string,
+    noteId: string,
     krId: string,
   ): Promise<{ done: boolean; message?: string }> {
-    const note = findProjectReviewNote(this._notes(), projectId);
+    const note = findProjectReviewNote(this._notes(), projectId, noteId);
     if (!note) return { done: false };
     if (!(await this._confirm(T.F.NOTE.OKR.CONFIRM_RESET, T.F.NOTE.OKR.RESET))) {
       return { done: false };
@@ -44,11 +45,12 @@ export class ProjectOkrActionsService {
    */
   async removeKeyResult(
     projectId: string,
+    noteId: string,
     krId: string,
     /** Runs once the key result is gone, before the optional task review. */
     afterRemoved?: () => void,
   ): Promise<{ done: boolean; message?: string }> {
-    const note = findProjectReviewNote(this._notes(), projectId);
+    const note = findProjectReviewNote(this._notes(), projectId, noteId);
     if (!note) return { done: false };
     if (!(await this._confirm(T.F.NOTE.OKR.CONFIRM_DELETE_KR, T.F.NOTE.OKR.DELETE_KR))) {
       return { done: false };
@@ -56,7 +58,7 @@ export class ProjectOkrActionsService {
     const reason = await this._editor.removeKeyResult(note, krId);
     if (reason) return { done: false, message: okrErrorMessage(reason) };
     afterRemoved?.();
-    const current = findProjectReviewNote(this._notes(), projectId);
+    const current = findProjectReviewNote(this._notes(), projectId, noteId);
     if (!current) return { done: true };
     const scope = this._okr.deleteScope(projectId, current.id, krId);
     if (!scope.roots.length) return { done: true };
@@ -76,12 +78,35 @@ export class ProjectOkrActionsService {
     };
   }
 
-  /** Saves a new key-result order, as dragged in the key-result view. */
+  /**
+   * Removes a goal after a confirmation: its review note, with its key results
+   * and evidence. Linked tasks are kept; they show under "No key result".
+   */
+  async removeGoal(
+    projectId: string,
+    noteId: string,
+  ): Promise<{ done: boolean; message?: string }> {
+    const note = findProjectReviewNote(this._notes(), projectId, noteId);
+    if (!this._okr.canManage || !note) return { done: false };
+    if (
+      !(await this._confirm(T.F.NOTE.OKR.CONFIRM_DELETE_GOAL, T.F.NOTE.OKR.DELETE_GOAL))
+    ) {
+      return { done: false };
+    }
+    const current = findProjectReviewNote(this._notes(), projectId, noteId);
+    if (current !== note) return { done: false, message: T.F.NOTE.OKR.NOTE_CHANGED };
+    return this._okr.removeGoal(note)
+      ? { done: true }
+      : { done: false, message: T.F.NOTE.OKR.ACTION_FAILED };
+  }
+
+  /** Saves a new key-result order within one goal, as dragged in the key-result view. */
   async reorderKeyResults(
     projectId: string,
+    noteId: string,
     krIds: readonly string[],
   ): Promise<{ done: boolean; message?: string }> {
-    const note = findProjectReviewNote(this._notes(), projectId);
+    const note = findProjectReviewNote(this._notes(), projectId, noteId);
     if (!note) return { done: false };
     const reason = await this._editor.reorderKeyResults(note, krIds);
     return reason ? { done: false, message: okrErrorMessage(reason) } : { done: true };

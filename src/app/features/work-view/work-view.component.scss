@@ -333,3 +333,11 @@ finish-day-btn,
   margin: 0 auto var(--s2);
   color: var(--text-color-muted);
 }
+
+// Key-result view: one block per goal. A hairline and some air keep each
+// goal's key results visibly its own; "No key result" follows the last goal.
+.okr-goal + .okr-goal {
+  margin-top: var(--s2);
+  padding-top: var(--s);
+  border-top: 1px solid var(--divider-color);
+}

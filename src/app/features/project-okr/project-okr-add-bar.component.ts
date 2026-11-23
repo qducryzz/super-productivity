@@ -16,7 +16,7 @@ import { parseKeyResultQuickAdd } from './project-okr-quick-add.util';
 import { ProjectOkrService } from './project-okr.service';
 
 /**
- * The add-key-result bar below the key-result groups, like the add-task bar:
+ * The add-key-result bar below a goal's key-result groups, like the add-task bar:
  * one line, chips showing what it understood, Enter opens the draft in the
  * detail panel to fill what the line could not give. Needs the designated
  * desktop, as every note edit does.
@@ -27,7 +27,10 @@ import { ProjectOkrService } from './project-okr.service';
   imports: [MatIcon, MatIconButton, TranslatePipe],
   template: `
     @if (canManage) {
-      <form (submit)="submit($event)">
+      <form
+        [class.has-text]="!!line()"
+        (submit)="submit($event)"
+      >
         <div class="row">
           <mat-icon aria-hidden="true">flag</mat-icon>
           <input
@@ -87,7 +90,7 @@ import { ProjectOkrService } from './project-okr.service';
     form {
       display: grid;
       gap: var(--s-half);
-      margin: var(--s2) 0 var(--s);
+      margin: var(--s) 0 var(--s);
       padding: var(--s-half) var(--s-half) var(--s-half) var(--s2);
       border: 1px solid var(--divider-color);
       border-radius: var(--card-border-radius);
@@ -116,12 +119,18 @@ import { ProjectOkrService } from './project-okr.service';
       font-size: var(--font-size-lg);
     }
 
+    /* What the line understood, shown while the bar is in use. */
     .chips {
-      display: flex;
+      display: none;
       flex-wrap: wrap;
       gap: var(--s-half);
       min-height: 22px;
       padding-bottom: var(--s-half);
+    }
+
+    form:focus-within .chips,
+    form.has-text .chips {
+      display: flex;
     }
 
     .chip {
@@ -153,6 +162,8 @@ export class ProjectOkrAddBarComponent {
   readonly canManage = inject(ProjectOkrService).canManage;
 
   readonly projectId = input.required<string>();
+  /** The goal the new key result joins. */
+  readonly noteId = input.required<string>();
   readonly line = signal('');
   readonly draft = computed(() => parseKeyResultQuickAdd(this.line()));
   /** Required fields the line did not give, besides the title it always gives. */
@@ -174,7 +185,12 @@ export class ProjectOkrAddBarComponent {
     event.preventDefault();
     const draft = this.draft();
     if (!draft) return;
-    this._panel.open({ kind: 'draft', projectId: this.projectId(), draft });
+    this._panel.open({
+      kind: 'draft',
+      projectId: this.projectId(),
+      noteId: this.noteId(),
+      draft,
+    });
     this.line.set('');
   }
 }
