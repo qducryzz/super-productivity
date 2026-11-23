@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { TranslatePipe } from '@ngx-translate/core';
 import { SnackService } from '../../core/snack/snack.service';
@@ -6,18 +15,23 @@ import { T } from '../../t.const';
 import { ProjectOkrService } from './project-okr.service';
 
 /**
- * The last row of a key-result group: type a title and press Enter to create a
- * top-level task linked to that key result. Same path, short syntax and
- * project check as "Create linked task" in the dialog.
+ * The last row of a key-result group: type a title and press Enter (or the
+ * arrow) to create a top-level task linked to that key result. The whole row
+ * is the target, as it looks like a button: a click anywhere on it, the plus
+ * included, puts the caret in the field. Same path, short syntax and project
+ * check as "Create linked task" in the dialog.
  */
 @Component({
   selector: 'project-okr-add-task',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIcon, TranslatePipe],
+  imports: [MatIcon, MatIconButton, TranslatePipe],
   template: `
     <!-- Writes need the designated desktop, like the dialog's "Create linked task". -->
     @if (canManage) {
-      <form (submit)="add($event)">
+      <form
+        (submit)="add($event)"
+        (click)="focusField($event)"
+      >
         <mat-icon aria-hidden="true">add</mat-icon>
         <input
           #titleInput
@@ -29,6 +43,16 @@ import { ProjectOkrService } from './project-okr.service';
           (input)="title.set(titleInput.value)"
           (keydown.escape)="title.set(''); titleInput.blur()"
         />
+        @if (title().trim()) {
+          <button
+            mat-icon-button
+            type="submit"
+            class="submit-btn"
+            [attr.aria-label]="T.G.ADD | translate"
+          >
+            <mat-icon>send</mat-icon>
+          </button>
+        }
       </form>
     }
   `,
@@ -42,6 +66,11 @@ import { ProjectOkrService } from './project-okr.service';
       border: 1px dashed var(--divider-color);
       border-radius: var(--card-border-radius);
       color: var(--text-color-muted);
+      cursor: text;
+    }
+
+    form:hover {
+      border-color: var(--text-color-muted);
     }
 
     form:focus-within {
@@ -51,6 +80,12 @@ import { ProjectOkrService } from './project-okr.service';
 
     mat-icon {
       flex-shrink: 0;
+    }
+
+    .submit-btn {
+      flex-shrink: 0;
+      margin: calc(-1 * var(--s-half)) calc(-1 * var(--s-half)) calc(-1 * var(--s-half)) 0;
+      color: var(--c-primary);
     }
 
     input {
@@ -72,7 +107,13 @@ export class ProjectOkrAddTaskComponent {
   readonly projectId = input.required<string>();
   readonly keyResultId = input.required<string>();
   readonly title = signal('');
+  private readonly _field = viewChild<ElementRef<HTMLInputElement>>('titleInput');
   readonly T = T;
+
+  focusField(event: MouseEvent): void {
+    if ((event.target as HTMLElement).closest('button')) return;
+    this._field()?.nativeElement.focus();
+  }
 
   add(event: Event): void {
     event.preventDefault();

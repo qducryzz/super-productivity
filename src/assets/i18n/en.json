@@ -118,6 +118,18 @@
       "CAPTURES_IMPORTED": "{{count}} task(s) added from quick add",
       "CAPTURE_IMPORT_ERROR": "Some quick-add tasks could not be added yet. They are kept and will be retried."
     },
+    "ARCHIVE_PAGE": {
+      "ALL_PROJECTS": "All projects",
+      "COUNT": "{{shown}} of {{total}} archived tasks",
+      "DONE_ON": "Done {{date}}",
+      "EMPTY": "No archived tasks yet. Completed tasks move here when you finish the day.",
+      "LOADING": "Loading the archive…",
+      "NO_MATCH": "No archived task matches.",
+      "NO_PROJECT": "No project",
+      "SEARCH": "Search archived tasks",
+      "SHOW_MORE": "Show more",
+      "SUBTASKS": "{{count}} subtasks"
+    },
     "ATTACHMENT": {
       "LOCAL_FILE_UNAVAILABLE": "This attachment is only available on the device where it was added.",
       "COMMAND_UNSUPPORTED": "Command attachments can no longer run commands.",

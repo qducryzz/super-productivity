@@ -67,6 +67,39 @@ describe('ProjectOkrAddTaskComponent', () => {
     expect(addTaskToKeyResult).not.toHaveBeenCalled();
   });
 
+  it('puts the caret in the field from a click anywhere on the row', () => {
+    const { host } = render(true);
+    host.querySelector<HTMLElement>('mat-icon')!.click();
+    expect(document.activeElement).toBe(host.querySelector('input'));
+  });
+
+  it('offers a submit arrow once there is a title', () => {
+    addTaskToKeyResult.and.returnValue(true);
+    TestBed.configureTestingModule({
+      imports: [ProjectOkrAddTaskComponent, TranslateModule.forRoot()],
+      providers: [
+        { provide: ProjectOkrService, useValue: { canManage: true, addTaskToKeyResult } },
+        { provide: SnackService, useValue: { open: snackOpen } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ProjectOkrAddTaskComponent);
+    fixture.componentRef.setInput('projectId', 'project');
+    fixture.componentRef.setInput('keyResultId', 'KR-1');
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.querySelector('.submit-btn')).toBeNull();
+    const input = host.querySelector('input')!;
+    input.value = 'Rig the model';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    host.querySelector<HTMLButtonElement>('.submit-btn')!.click();
+    expect(addTaskToKeyResult).toHaveBeenCalledOnceWith(
+      'project',
+      'KR-1',
+      'Rig the model',
+    );
+  });
+
   it('renders nothing without the designated desktop', () => {
     expect(render(false).host.querySelector('form')).toBeNull();
   });

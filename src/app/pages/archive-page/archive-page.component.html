@@ -1,0 +1,144 @@
+<div class="page-wrapper">
+  <div class="filters">
+    <mat-form-field
+      appearance="outline"
+      class="search-field"
+      subscriptSizing="dynamic"
+    >
+      <mat-label>{{ T.F.ARCHIVE_PAGE.SEARCH | translate }}</mat-label>
+      <mat-icon matPrefix>search</mat-icon>
+      <input
+        matInput
+        type="search"
+        autocomplete="off"
+        [ngModel]="searchTerm()"
+        (ngModelChange)="setSearch($event)"
+      />
+      @if (searchTerm()) {
+        <button
+          mat-icon-button
+          matSuffix
+          [attr.aria-label]="T.G.CLEAR | translate"
+          (click)="setSearch('')"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+      }
+    </mat-form-field>
+    @if (projectOptions().length > 1) {
+      <mat-form-field
+        appearance="outline"
+        class="project-field"
+        subscriptSizing="dynamic"
+      >
+        <mat-select
+          [value]="projectFilter()"
+          [attr.aria-label]="T.F.ARCHIVE_PAGE.ALL_PROJECTS | translate"
+          (selectionChange)="setProject($event.value)"
+        >
+          <mat-option value="">{{
+            T.F.ARCHIVE_PAGE.ALL_PROJECTS | translate
+          }}</mat-option>
+          @for (project of projectOptions(); track project.id) {
+            <mat-option [value]="project.id">{{ project.title }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    }
+  </div>
+
+  <section class="component-wrapper">
+    @if (isLoading()) {
+      <p class="empty-state">{{ T.F.ARCHIVE_PAGE.LOADING | translate }}</p>
+    } @else if (!total()) {
+      <p class="empty-state">{{ T.F.ARCHIVE_PAGE.EMPTY | translate }}</p>
+    } @else {
+      <p
+        class="count"
+        aria-live="polite"
+      >
+        {{
+          T.F.ARCHIVE_PAGE.COUNT | translate: { shown: matches().length, total: total() }
+        }}
+      </p>
+      @if (!matches().length) {
+        <p class="empty-state">{{ T.F.ARCHIVE_PAGE.NO_MATCH | translate }}</p>
+      }
+      <ul
+        class="task-list"
+        [attr.aria-label]="T.MH.ARCHIVE | translate"
+      >
+        @for (row of shown(); track row.task.id) {
+          @let task = row.task;
+          @let project = projectOf(task);
+          <li class="task-row">
+            <button
+              type="button"
+              class="task-main"
+              [matTooltip]="T.F.WORKLOG.CMP.VIEW_TASK_DETAILS | translate"
+              (click)="viewDetails(task)"
+            >
+              <mat-icon
+                class="done-icon"
+                aria-hidden="true"
+                >{{ task.isDone ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon
+              >
+              <span class="task-text">
+                <span class="task-title">{{ task.title }}</span>
+                <span class="task-meta">
+                  @if (project) {
+                    <span class="project">
+                      <span
+                        class="project-dot"
+                        [style.background]="project.color || null"
+                      ></span>
+                      {{ project.title }}
+                    </span>
+                  } @else {
+                    <span class="project">{{
+                      T.F.ARCHIVE_PAGE.NO_PROJECT | translate
+                    }}</span>
+                  }
+                  @if (task.doneOn) {
+                    <span>{{
+                      T.F.ARCHIVE_PAGE.DONE_ON
+                        | translate: { date: (task.doneOn | date: 'mediumDate') }
+                    }}</span>
+                  }
+                  @if (task.timeSpent) {
+                    <span class="numbers">{{ task.timeSpent | msToString }}</span>
+                  }
+                  @if (row.subTasks.length) {
+                    <span>{{
+                      T.F.ARCHIVE_PAGE.SUBTASKS
+                        | translate: { count: row.subTasks.length }
+                    }}</span>
+                  }
+                </span>
+              </span>
+            </button>
+            <button
+              mat-icon-button
+              class="restore-btn"
+              [matTooltip]="T.F.WORKLOG.CMP.RESTORE_TASK_FROM_ARCHIVE | translate"
+              [attr.aria-label]="T.F.WORKLOG.CMP.RESTORE_TASK_FROM_ARCHIVE | translate"
+              (click)="restore(task, row.subTasks)"
+            >
+              <mat-icon>unarchive</mat-icon>
+            </button>
+          </li>
+        }
+      </ul>
+      @if (shown().length < matches().length) {
+        <div class="more">
+          <button
+            mat-button
+            (click)="showMore()"
+          >
+            {{ T.F.ARCHIVE_PAGE.SHOW_MORE | translate }}
+          </button>
+        </div>
+      }
+    }
+  </section>
+</div>

@@ -1,0 +1,123 @@
+// One flat list like Archived Projects: a filter row, then hairline rows.
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s);
+  margin-bottom: var(--s2);
+
+  .search-field {
+    flex: 1 1 320px;
+    max-width: 600px;
+  }
+
+  .project-field {
+    flex: 0 1 220px;
+  }
+}
+
+.count {
+  margin: 0 0 var(--s);
+  font-size: var(--font-size-sm);
+  color: var(--text-color-muted);
+}
+
+.empty-state {
+  color: var(--text-color-muted);
+  font-style: italic;
+}
+
+.task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.task-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-half);
+  border-bottom: 1px solid var(--divider-color);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.task-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s);
+  margin: var(--s-half) 0;
+  padding: var(--s-half) var(--s);
+  border: 0;
+  border-radius: var(--card-border-radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--state-hover);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+}
+
+.done-icon {
+  flex-shrink: 0;
+  color: var(--color-success);
+}
+
+.task-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--s-quarter);
+}
+
+.task-title {
+  overflow-wrap: anywhere;
+}
+
+.task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-quarter) var(--s);
+  font-size: var(--font-size-sm);
+  color: var(--text-color-muted);
+}
+
+.project {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-half);
+}
+
+.project-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-color-muted);
+}
+
+.numbers {
+  font-variant-numeric: tabular-nums;
+}
+
+.restore-btn {
+  flex-shrink: 0;
+  color: var(--text-color-muted);
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--s);
+}

@@ -6,7 +6,6 @@ import { MatDialog } from '@angular/material/dialog';
 import { WorkContextType } from '../../features/work-context/work-context.model';
 import { WorkContextService } from '../../features/work-context/work-context.service';
 import { TagService } from '../../features/tag/tag.service';
-import { TODAY_TAG } from '../../features/tag/tag.const';
 import { ShepherdService } from '../../features/shepherd/shepherd.service';
 import { TourId } from '../../features/shepherd/shepherd-steps.const';
 import { QuickTourService } from '../../features/onboarding/quick-tour.service';
@@ -242,14 +241,14 @@ export class MagicNavConfigService {
       { type: 'separator', id: 'sep-3', mtAuto: true },
 
       // App Section
-      // Archived tasks of every project, by the day they were done: the
-      // Today context's history, so finished work stays findable.
+      // Every archived task of every project in one flat list, so finished
+      // work stays findable.
       {
         type: 'route',
         id: 'archive',
         label: T.MH.ARCHIVE,
         icon: NAV_SECTION_ICON.ARCHIVE,
-        route: `/tag/${TODAY_TAG.id}/history`,
+        route: '/archive',
       } as NavItem,
       ...(this.isSearchEnabled()
         ? [

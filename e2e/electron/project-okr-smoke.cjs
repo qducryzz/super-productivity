@@ -341,9 +341,13 @@ async function run() {
     await expect(successGroup).toContainText('76 %');
     const reviewBeforeTasks = await readNote();
     const addTo = async (group, title) => {
+      // A real click on the row's plus (it looks like a button) and real
+      // typing, as a person adds a task: `fill` skips both.
       const field = group.getByLabel('Add task to this key result');
-      await field.fill(title);
-      await field.press('Enter');
+      await group.locator('project-okr-add-task mat-icon').first().click();
+      await expect(field).toBeFocused();
+      await page.keyboard.type(title);
+      await page.keyboard.press('Enter');
       await expect(field).toHaveValue('');
       await expect(taskIn(group, title)).toBeVisible();
     };
