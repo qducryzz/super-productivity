@@ -18,14 +18,12 @@ import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatTooltip } from '@angular/material/tooltip';
 import { Store } from '@ngrx/store';
 import { TranslatePipe } from '@ngx-translate/core';
-import { firstValueFrom } from 'rxjs';
 import {
   parseReview,
   readReviewRemarks,
 } from '../../../../electron/shared-with-frontend/project-okr-format.mjs';
 import type { ProjectOkrMaintenanceResult } from '../../../../electron/shared-with-frontend/project-okr-maintenance.model';
 import { T } from '../../t.const';
-import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.component';
 import { TaskTitleComponent } from '../../ui/task-title/task-title.component';
 import { selectAllNotes } from '../note/store/note.reducer';
 import { ProjectService } from '../project/project.service';
@@ -41,6 +39,7 @@ import {
   newKeyResultId,
   okrErrorMessage,
 } from './project-okr-draft.util';
+import { ProjectOkrActionsService } from './project-okr-actions.service';
 import { ProjectOkrEditorService } from './project-okr-editor.service';
 import { ProjectOkrPanelService } from './project-okr-panel.service';
 import { ProjectOkrResultSummaryComponent } from './project-okr-result-summary.component';
@@ -84,6 +83,7 @@ export class ProjectOkrPanelComponent {
   private readonly _panel = inject(ProjectOkrPanelService);
   private readonly _okr = inject(ProjectOkrService);
   private readonly _editor = inject(ProjectOkrEditorService);
+  private readonly _actions = inject(ProjectOkrActionsService);
   private readonly _matDialog = inject(MatDialog);
   private readonly _projectService = inject(ProjectService);
   private readonly _store = inject(Store);
@@ -344,40 +344,25 @@ export class ProjectOkrPanelComponent {
 
   async resetResult(): Promise<void> {
     const kr = this.keyResult();
-    const note = this.note();
-    if (!kr || !note) return;
-    if (!(await this._confirm(this.labels.CONFIRM_RESET, this.labels.RESET))) return;
-    await this._run(() => this._editor.recordResult(note, kr.krId, null));
+    const target = this.target();
+    if (!kr || !target) return;
+    const { message } = await this._actions.resetResult(target.projectId, kr.krId);
+    this.feedback.set(message);
+    await this._refreshMaintenance();
   }
 
   // ---- removal ----
 
   async removeKeyResult(): Promise<void> {
     const kr = this.keyResult();
-    const note = this.note();
     const target = this.target();
-    if (!kr || !note || !target) return;
-    if (!(await this._confirm(this.labels.CONFIRM_DELETE_KR, this.labels.DELETE_KR)))
-      return;
-    if (!(await this._run(() => this._editor.removeKeyResult(note, kr.krId)))) return;
-    this._panel.show({ kind: 'goal', projectId: target.projectId });
-    const current = this.note();
-    if (!current) return;
-    // Tasks are kept unless the user confirms the listed ones, as in the dialog.
-    const scope = this._okr.deleteScope(target.projectId, current.id, kr.krId);
-    if (!scope.roots.length) return;
-    const confirmed = await this._confirm(
-      this.labels.CONFIRM_TASK_DELETE,
-      this.T.G.DELETE,
-      scope.tasks.map((task) => (task.parentId ? `— ${task.title}` : task.title)),
+    if (!kr || !target) return;
+    const { projectId } = target;
+    const { message } = await this._actions.removeKeyResult(projectId, kr.krId, () =>
+      this._panel.show({ kind: 'goal', projectId }),
     );
-    if (!confirmed || !this._okr.deleteConfirmedTasks(current, kr.krId, scope)) {
-      this.feedback.set(
-        confirmed
-          ? this.labels.TASK_DELETE_CHANGED
-          : this.labels.KR_DELETED_TASKS_RETAINED,
-      );
-    }
+    this.feedback.set(message);
+    await this._refreshMaintenance();
   }
 
   // ---- goal ----
@@ -467,16 +452,7 @@ export class ProjectOkrPanelComponent {
     this.feedback.set(undefined);
     try {
       const reason = await write();
-      const note = this.note();
-      if (note?.projectId && this.canManage) {
-        this.maintenance.set(
-          await this._okr.maintenance({
-            action: 'inspect',
-            projectId: note.projectId,
-            noteId: note.id,
-          }),
-        );
-      }
+      await this._refreshMaintenance();
       if (reason) {
         this.feedback.set(okrErrorMessage(reason));
         return false;
@@ -487,15 +463,15 @@ export class ProjectOkrPanelComponent {
     }
   }
 
-  private _confirm(
-    message: string,
-    okTxt: string,
-    details?: readonly string[],
-  ): Promise<boolean> {
-    return firstValueFrom(
-      this._matDialog
-        .open(DialogConfirmComponent, { data: { message, okTxt, details } })
-        .afterClosed(),
-    ).then((result) => result === true);
+  private async _refreshMaintenance(): Promise<void> {
+    const note = this.note();
+    if (!note?.projectId || !this.canManage) return;
+    this.maintenance.set(
+      await this._okr.maintenance({
+        action: 'inspect',
+        projectId: note.projectId,
+        noteId: note.id,
+      }),
+    );
   }
 }

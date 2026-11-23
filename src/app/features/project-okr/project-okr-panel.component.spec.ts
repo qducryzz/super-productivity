@@ -5,6 +5,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { EMPTY } from 'rxjs';
 import { saveReviewDefinition } from '../../../../electron/shared-with-frontend/project-okr-format.mjs';
+import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
 import { Note } from '../note/note.model';
 import { selectAllNotes } from '../note/store/note.reducer';
@@ -87,6 +88,7 @@ describe('ProjectOkrPanelComponent', () => {
         { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
         { provide: ProjectService, useValue: { list: () => [] } },
         { provide: MentionConfigService, useValue: { mentionConfig$: EMPTY } },
+        { provide: SnackService, useValue: { open: jasmine.createSpy('snack') } },
       ],
     });
     spyOn(TestBed.inject(MockStore), 'dispatch');

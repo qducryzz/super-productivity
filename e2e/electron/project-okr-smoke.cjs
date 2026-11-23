@@ -104,6 +104,14 @@ async function run() {
       await confirmBox.getByRole('button', { name: 'Remove key result' }).click();
       await expect(krGroup(title)).toHaveCount(0);
     };
+    // The header's own menu removes a key result without opening the panel.
+    const removeKrFromHeader = async (title) => {
+      await krGroup(title).locator('project-okr-result-summary .more-btn').click();
+      await page.getByRole('menuitem', { name: 'Remove key result' }).click();
+      await expect(panel).toHaveCount(0);
+      await confirmBox.getByRole('button', { name: 'Remove key result' }).click();
+      await expect(krGroup(title)).toHaveCount(0);
+    };
     const getNote = (id) =>
       page.evaluate(async (noteId) => {
         const response = await window.__e2eTestHelpers.requestNote({
@@ -428,7 +436,47 @@ async function run() {
     await panel.getByLabel('Explanation').fill('Counted reviewed pages.');
     await savePanel();
     await expect(panelResult).toContainText('3 pages');
-    await removeKr('Ship the guide');
+
+    // Dragging a key result by its title reorders the definitions; its result
+    // stays with it and the drag opens nothing.
+    await closePanel();
+    const groupRank = async (title) =>
+      (
+        await page
+          .locator('collapsible.task-section .collapsible-title')
+          .allTextContents()
+      ).findIndex((text) => text.includes(title));
+    assert.ok(
+      (await groupRank('Ship the guide')) > (await groupRank('Improve success rate')),
+    );
+    const handle = await settledBox(guideGroup.locator('.collapsible-title'));
+    const firstHeader = await settledBox(successGroup.locator('.collapsible-header'));
+    await page.mouse.move(handle.x + 20, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + 20, handle.y + handle.height / 2 - 8, { steps: 3 });
+    await page.mouse.move(handle.x + 20, firstHeader.y + 2, { steps: 20 });
+    await page.mouse.up();
+    await expect
+      .poll(async () => {
+        const note = await readNote();
+        return note.indexOf('Ship the guide') < note.indexOf('Improve success rate');
+      })
+      .toBe(true);
+    await expect
+      .poll(
+        async () =>
+          (await groupRank('Ship the guide')) < (await groupRank('Improve success rate')),
+      )
+      .toBe(true);
+    await expect(guideGroup).toContainText('3 pages');
+    await expect(panel).toHaveCount(0);
+    if (isCapture) {
+      await page.screenshot({
+        animations: 'disabled',
+        path: path.join(screenshots, 'desktop-key-result-reordered.png'),
+      });
+    }
+    await removeKrFromHeader('Ship the guide');
     await expect.poll(readNote).not.toContain('Ship the guide');
     if (isCapture) {
       await openKr('Improve success rate');

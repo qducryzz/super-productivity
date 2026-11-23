@@ -282,6 +282,8 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
     // A section dragged by its header (see the work view's acceptSectionDragOnly)
     // is not a task: no task list takes it, so it snaps back (#10866).
     if (drag.data && 'contextType' in drag.data) return false;
+    // Likewise a key result dragged by its header in the key-result view.
+    if (drag.data && 'okrKrId' in drag.data) return false;
     // A view's lists come first: whatever list was open before must not
     // matter. Rows move only between a view's lists, one task at a time (a
     // multi-selection is moved by keyboard); the done rows take no drops.

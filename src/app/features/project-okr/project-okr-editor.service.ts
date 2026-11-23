@@ -45,6 +45,29 @@ export class ProjectOkrEditorService {
     }));
   }
 
+  /**
+   * Saves the key results in this order. Only the definition list moves; each
+   * result stays with its id. Ids missing from `krIds` keep their place after
+   * the listed ones, so a stale list never drops a key result.
+   */
+  reorderKeyResults(
+    baseline: Note,
+    krIds: readonly string[],
+  ): Promise<string | undefined> {
+    const rank = new Map(krIds.map((krId, index) => [krId, index]));
+    return this._saveDefinitions(baseline, (objective, entries) => ({
+      objective,
+      entries: entries
+        .map((entry, index) => ({ entry, index }))
+        .sort(
+          (a, b) =>
+            (rank.get(a.entry.krId) ?? krIds.length + a.index) -
+            (rank.get(b.entry.krId) ?? krIds.length + b.index),
+        )
+        .map(({ entry }) => entry),
+    }));
+  }
+
   removeKeyResult(baseline: Note, krId: string): Promise<string | undefined> {
     return this._saveDefinitions(baseline, (objective, entries) => ({
       objective,

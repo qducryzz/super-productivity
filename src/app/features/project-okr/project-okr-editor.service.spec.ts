@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import {
   parseReview,
   readReviewRemarks,
+  saveManualProgress,
   saveReviewDefinition,
 } from '../../../../electron/shared-with-frontend/project-okr-format.mjs';
 import { Note } from '../note/note.model';
@@ -90,6 +91,40 @@ describe('ProjectOkrEditorService', () => {
     const review = parseReview(saved().content);
     expect(review.keyResults.map(({ krId }) => krId)).toEqual(['KR-1', 'KR-2', 'KR-3']);
     expect(review.keyResults[2].progress.status).toBe('unverified');
+  });
+
+  it('reorders key results with their results, keeping unlisted ones', async () => {
+    const recorded = saveManualProgress(content, parseReview(content), 'KR-2', {
+      krId: 'KR-2',
+      observation: { status: 'met' },
+      verifiedAt: '2026-11-01T00:00:00.000Z',
+      evidence: [{ label: 'Drill', ref: 'run:1' }],
+      explanation: 'Passed.',
+    });
+    const withResult = { ...note, content: recorded };
+    await editor.reorderKeyResults(withResult, ['KR-2', 'KR-1']);
+    const [, baseline, candidate, pause] = saveReview.calls.mostRecent().args;
+    expect(baseline).toBe(withResult);
+    expect(pause).toBeTrue();
+    expect(
+      parseReview(candidate).keyResults.map(({ krId, progress }) => [
+        krId,
+        progress.verifiedAt,
+      ]),
+    ).toEqual([
+      ['KR-2', '2026-11-01T00:00:00.000Z'],
+      ['KR-1', null],
+    ]);
+
+    saveReview.calls.reset();
+    await editor.reorderKeyResults(note, ['KR-2']);
+    expect(parseReview(saved().content).keyResults.map(({ krId }) => krId)).toEqual([
+      'KR-2',
+      'KR-1',
+    ]);
+    saveReview.calls.reset();
+    expect(await editor.reorderKeyResults(note, ['KR-1', 'KR-2'])).toBeUndefined();
+    expect(saveReview).not.toHaveBeenCalled();
   });
 
   it('removes a key result', async () => {

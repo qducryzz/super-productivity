@@ -164,56 +164,77 @@
                   [projectId]="okrView.projectId"
                 ></project-okr-view-header>
               }
-              @for (group of customized.groups; track group.key) {
-                <collapsible
-                  class="task-section"
-                  [title]="
-                    group.keyResultId === undefined
-                      ? (group.key | scheduledDateGroup: todayStr())
-                      : group.keyResult
-                        ? group.keyResult.definition.title
-                        : (T.F.TASK_VIEW.CUSTOMIZER.GROUP_NO_KEY_RESULT | translate)
-                  "
-                  [isIconBefore]="true"
-                  [isExpanded]="
-                    !customizerService.collapsedGroupIds().includes(group.key)
-                  "
-                  (isExpandedChange)="customizerService.toggleGroupExpansion(group.key)"
-                  [isGroup]="true"
-                  [isToggleOnIconOnly]="!!group.keyResult"
-                  (headerClick)="
-                    okrView &&
-                      group.keyResult &&
-                      openKeyResult(okrView.projectId, group.keyResult.krId)
-                  "
-                >
-                  @if (okrView && group.keyResult) {
-                    <project-okr-result-summary
-                      actions
-                      [keyResult]="group.keyResult"
-                      [projectId]="okrView.projectId"
-                    ></project-okr-result-summary>
-                  }
-                  @if (group.keyResult; as keyResult) {
-                    <project-okr-result-detail
-                      [keyResult]="keyResult"
-                    ></project-okr-result-detail>
-                  }
-                  <task-list
-                    [tasks]="group.tasks"
-                    listId="PARENT"
-                    listModelId="UNDONE"
-                    [groupTagId]="group.tagId"
-                    [groupKeyResultId]="group.keyResultId"
-                  ></task-list>
-                  @if (okrView && group.keyResult) {
-                    <project-okr-add-task
-                      [projectId]="okrView.projectId"
-                      [keyResultId]="group.keyResult.krId"
-                    ></project-okr-add-task>
-                  }
-                </collapsible>
-              }
+              <!-- Key results reorder by their titles (desktop note owner only);
+                   "No key result" stays last. -->
+              <div
+                class="task-groups"
+                cdkDropList
+                cdkDropListLockAxis="y"
+                [cdkDropListDisabled]="!okrView || !canReorderKeyResults"
+                [cdkDropListEnterPredicate]="acceptKeyResultDragOnly"
+                [cdkDropListSortPredicate]="keepNoKeyResultLast"
+                (cdkDropListDropped)="okrView && dropKeyResult(okrView, $event)"
+              >
+                @for (group of customized.groups; track group.key) {
+                  <collapsible
+                    class="task-section"
+                    cdkDrag
+                    [cdkDragData]="{ okrKrId: group.keyResult?.krId }"
+                    [cdkDragDisabled]="
+                      !okrView || !group.keyResult || !canReorderKeyResults
+                    "
+                    [cdkDragStartDelay]="dragDelayForTouch()"
+                    [isTitleDragHandle]="
+                      !!okrView && !!group.keyResult && canReorderKeyResults
+                    "
+                    [title]="
+                      group.keyResultId === undefined
+                        ? (group.key | scheduledDateGroup: todayStr())
+                        : group.keyResult
+                          ? group.keyResult.definition.title
+                          : (T.F.TASK_VIEW.CUSTOMIZER.GROUP_NO_KEY_RESULT | translate)
+                    "
+                    [isIconBefore]="true"
+                    [isExpanded]="
+                      !customizerService.collapsedGroupIds().includes(group.key)
+                    "
+                    (isExpandedChange)="customizerService.toggleGroupExpansion(group.key)"
+                    [isGroup]="true"
+                    [isToggleOnIconOnly]="!!group.keyResult"
+                    (headerClick)="
+                      okrView &&
+                        group.keyResult &&
+                        openKeyResult(okrView.projectId, group.keyResult.krId)
+                    "
+                  >
+                    @if (okrView && group.keyResult) {
+                      <project-okr-result-summary
+                        actions
+                        [keyResult]="group.keyResult"
+                        [projectId]="okrView.projectId"
+                      ></project-okr-result-summary>
+                    }
+                    @if (group.keyResult; as keyResult) {
+                      <project-okr-result-detail
+                        [keyResult]="keyResult"
+                      ></project-okr-result-detail>
+                    }
+                    <task-list
+                      [tasks]="group.tasks"
+                      listId="PARENT"
+                      listModelId="UNDONE"
+                      [groupTagId]="group.tagId"
+                      [groupKeyResultId]="group.keyResultId"
+                    ></task-list>
+                    @if (okrView && group.keyResult) {
+                      <project-okr-add-task
+                        [projectId]="okrView.projectId"
+                        [keyResultId]="group.keyResult.krId"
+                      ></project-okr-add-task>
+                    }
+                  </collapsible>
+                }
+              </div>
               @if (okrView) {
                 <project-okr-add-bar
                   [projectId]="okrView.projectId"

@@ -86,6 +86,9 @@ import { ProjectOkrViewHeaderComponent } from '../project-okr/project-okr-view-h
 import { ProjectOkrAddTaskComponent } from '../project-okr/project-okr-add-task.component';
 import { ProjectOkrAddBarComponent } from '../project-okr/project-okr-add-bar.component';
 import { ProjectOkrPanelService } from '../project-okr/project-okr-panel.service';
+import { ProjectOkrActionsService } from '../project-okr/project-okr-actions.service';
+import { ProjectOkrService } from '../project-okr/project-okr.service';
+import type { ProjectOkrView } from '../project-okr/project-okr-view.util';
 import { ScheduleCalendarMapEntry } from '../schedule/schedule.model';
 import { getLaterTodayCalendarEvents } from './get-later-today-calendar-events';
 import {
@@ -178,6 +181,9 @@ export class WorkViewComponent implements OnInit, OnDestroy {
   sectionService = inject(SectionService);
   customizerService = inject(TaskViewCustomizerService);
   private _okrPanel = inject(ProjectOkrPanelService);
+  private _okrActions = inject(ProjectOkrActionsService);
+  /** Key results are note definitions: only the designated desktop rewrites them. */
+  protected readonly canReorderKeyResults = inject(ProjectOkrService).canManage;
   workContextService = inject(WorkContextService);
   private _activatedRoute = inject(ActivatedRoute);
   private _projectService = inject(ProjectService);
@@ -649,6 +655,24 @@ export class WorkViewComponent implements OnInit, OnDestroy {
     const data = drag.data as Section | undefined;
     return !!data && 'contextType' in data;
   };
+
+  // Reject task and section drags into the key-result reorder list.
+  acceptKeyResultDragOnly = (drag: CdkDrag): boolean =>
+    !!drag.data && typeof drag.data === 'object' && !!drag.data.okrKrId;
+
+  // "No key result" is the last group and stays there.
+  keepNoKeyResultLast = (index: number, _drag: CdkDrag, drop: CdkDropList): boolean =>
+    index < drop.getSortedItems().length - 1;
+
+  async dropKeyResult(view: ProjectOkrView, event: CdkDragDrop<unknown>): Promise<void> {
+    // The groups list the key results in note order, then "No key result".
+    const ids = view.keyResults.map(({ krId }) => krId);
+    const to = Math.min(event.currentIndex, ids.length - 1);
+    if (event.previousIndex === to || event.previousIndex >= ids.length) return;
+    moveItemInArray(ids, event.previousIndex, to);
+    const { message } = await this._okrActions.reorderKeyResults(view.projectId, ids);
+    if (message) this._snackService.open({ type: 'ERROR', msg: message });
+  }
 
   dropSection(event: CdkDragDrop<Section[]>): void {
     if (event.previousIndex === event.currentIndex) return;

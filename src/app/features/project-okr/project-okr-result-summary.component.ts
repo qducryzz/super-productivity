@@ -7,22 +7,35 @@ import {
   input,
 } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
+import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatTooltip } from '@angular/material/tooltip';
 import { TranslatePipe } from '@ngx-translate/core';
+import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
+import { ProjectOkrActionsService } from './project-okr-actions.service';
 import { ProjectOkrPanelService, type OkrPanelEdit } from './project-okr-panel.service';
 import { isKeyResultMet, type ProjectOkrKeyResult } from './project-okr-view.util';
+import { ProjectOkrService } from './project-okr.service';
 
 /**
  * The actions of a key result's group header in the task list's key-result
  * view: its current result next to the target, and a button for its detail
  * panel. Clicking the result opens the panel at the result row, as clicking a
- * task's chip opens that field.
+ * task's chip opens that field. On the designated desktop a menu offers the
+ * panel menu's actions without opening the panel first.
  */
 @Component({
   selector: 'project-okr-result-summary',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatIcon, MatTooltip, TranslatePipe],
+  imports: [
+    DatePipe,
+    MatIcon,
+    MatMenu,
+    MatMenuItem,
+    MatMenuTrigger,
+    MatTooltip,
+    TranslatePipe,
+  ],
   template: `
     @let kr = keyResult();
     @let def = kr.definition;
@@ -67,6 +80,42 @@ import { isKeyResultMet, type ProjectOkrKeyResult } from './project-okr-view.uti
     >
       <mat-icon>chevron_right</mat-icon>
     </button>
+    @if (canManage) {
+      <button
+        type="button"
+        class="more-btn"
+        [matMenuTriggerFor]="krMenu"
+        [matTooltip]="T.G.MORE_ACTIONS | translate"
+        [attr.aria-label]="T.G.MORE_ACTIONS | translate"
+        (click)="$event.preventDefault()"
+      >
+        <mat-icon>more_vert</mat-icon>
+      </button>
+      <mat-menu #krMenu="matMenu">
+        <button
+          mat-menu-item
+          (click)="open($event, 'result')"
+        >
+          <mat-icon>insights</mat-icon>
+          <span>{{ T.F.NOTE.OKR.RECORD_RESULT | translate }}</span>
+        </button>
+        <button
+          mat-menu-item
+          [disabled]="kr.progress.verifiedAt === null"
+          (click)="resetResult()"
+        >
+          <mat-icon>restart_alt</mat-icon>
+          <span>{{ T.F.NOTE.OKR.RESET | translate }}</span>
+        </button>
+        <button
+          mat-menu-item
+          (click)="removeKeyResult()"
+        >
+          <mat-icon>delete</mat-icon>
+          <span>{{ T.F.NOTE.OKR.DELETE_KR | translate }}</span>
+        </button>
+      </mat-menu>
+    }
   `,
   styles: `
     :host {
@@ -114,7 +163,8 @@ import { isKeyResultMet, type ProjectOkrKeyResult } from './project-okr-view.uti
       color: var(--text-color-muted);
     }
 
-    .open-btn {
+    .open-btn,
+    .more-btn {
       display: grid;
       place-items: center;
       padding: var(--s-quarter);
@@ -123,10 +173,13 @@ import { isKeyResultMet, type ProjectOkrKeyResult } from './project-okr-view.uti
 })
 export class ProjectOkrResultSummaryComponent {
   private readonly _panel = inject(ProjectOkrPanelService);
+  private readonly _actions = inject(ProjectOkrActionsService);
+  private readonly _snackService = inject(SnackService);
 
   readonly keyResult = input.required<ProjectOkrKeyResult>();
   readonly projectId = input.required<string>();
   readonly isMet = computed(() => isKeyResultMet(this.keyResult()));
+  readonly canManage = inject(ProjectOkrService).canManage;
   readonly T = T;
 
   open(event: Event, edit?: OkrPanelEdit): void {
@@ -138,5 +191,30 @@ export class ProjectOkrResultSummaryComponent {
       krId: this.keyResult().krId,
       ...(edit && { edit }),
     });
+  }
+
+  async resetResult(): Promise<void> {
+    this._report(
+      await this._actions.resetResult(this.projectId(), this.keyResult().krId),
+    );
+  }
+
+  async removeKeyResult(): Promise<void> {
+    const krId = this.keyResult().krId;
+    const projectId = this.projectId();
+    this._report(
+      await this._actions.removeKeyResult(projectId, krId, () => {
+        // A panel left open on the removed key result would show it gone.
+        const target = this._panel.target();
+        if (target?.kind === 'keyResult' && target.krId === krId) {
+          this._panel.show({ kind: 'goal', projectId });
+        }
+      }),
+    );
+  }
+
+  private _report({ done, message }: { done: boolean; message?: string }): void {
+    if (message)
+      this._snackService.open({ type: done ? 'WARNING' : 'ERROR', msg: message });
   }
 }
