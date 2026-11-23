@@ -106,8 +106,16 @@ async function run() {
     };
     // The header's own menu removes a key result without opening the panel.
     const removeKrFromHeader = async (title) => {
-      await krGroup(title).locator('project-okr-result-summary .more-btn').click();
-      await page.getByRole('menuitem', { name: 'Remove key result' }).click();
+      await krGroup(title).locator('.collapsible-title').click({ button: 'right' });
+      const remove = page.getByRole('menuitem', { name: 'Remove key result' });
+      await expect(remove).toBeVisible();
+      if (isCapture) {
+        await page.screenshot({
+          animations: 'disabled',
+          path: path.join(screenshots, 'desktop-key-result-menu.png'),
+        });
+      }
+      await remove.click();
       await expect(panel).toHaveCount(0);
       await confirmBox.getByRole('button', { name: 'Remove key result' }).click();
       await expect(krGroup(title)).toHaveCount(0);

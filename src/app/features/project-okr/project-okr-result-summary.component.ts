@@ -1,10 +1,15 @@
 import { DatePipe } from '@angular/common';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
+  ElementRef,
   inject,
   input,
+  Renderer2,
+  viewChild,
 } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
@@ -21,8 +26,9 @@ import { ProjectOkrService } from './project-okr.service';
  * The actions of a key result's group header in the task list's key-result
  * view: its current result next to the target, and a button for its detail
  * panel. Clicking the result opens the panel at the result row, as clicking a
- * task's chip opens that field. On the designated desktop a menu offers the
- * panel menu's actions without opening the panel first.
+ * task's chip opens that field. On the designated desktop a right-click on the
+ * header opens a menu at the pointer, as on a task, with the panel menu's
+ * actions.
  */
 @Component({
   selector: 'project-okr-result-summary',
@@ -81,16 +87,13 @@ import { ProjectOkrService } from './project-okr.service';
       <mat-icon>chevron_right</mat-icon>
     </button>
     @if (canManage) {
-      <button
-        type="button"
-        class="more-btn"
+      <!-- The menu opens where the header was right-clicked. -->
+      <span
+        #menuAnchor
+        class="menu-anchor"
+        aria-hidden="true"
         [matMenuTriggerFor]="krMenu"
-        [matTooltip]="T.G.MORE_ACTIONS | translate"
-        [attr.aria-label]="T.G.MORE_ACTIONS | translate"
-        (click)="$event.preventDefault()"
-      >
-        <mat-icon>more_vert</mat-icon>
-      </button>
+      ></span>
       <mat-menu #krMenu="matMenu">
         <button
           mat-menu-item
@@ -163,8 +166,14 @@ import { ProjectOkrService } from './project-okr.service';
       color: var(--text-color-muted);
     }
 
-    .open-btn,
-    .more-btn {
+    .menu-anchor {
+      position: fixed;
+      width: 0;
+      height: 0;
+      visibility: hidden;
+    }
+
+    .open-btn {
       display: grid;
       place-items: center;
       padding: var(--s-quarter);
@@ -181,6 +190,35 @@ export class ProjectOkrResultSummaryComponent {
   readonly isMet = computed(() => isKeyResultMet(this.keyResult()));
   readonly canManage = inject(ProjectOkrService).canManage;
   readonly T = T;
+  private readonly _menuTrigger = viewChild(MatMenuTrigger);
+  private readonly _menuAnchor = viewChild<ElementRef<HTMLElement>>('menuAnchor');
+
+  constructor() {
+    if (!this.canManage) return;
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const renderer = inject(Renderer2);
+    const destroyRef = inject(DestroyRef);
+    // The whole header answers a right-click, title included, not only the
+    // actions this component projects into it.
+    afterNextRender(() => {
+      const header = host.closest<HTMLElement>('.collapsible-header') ?? host;
+      const stop = renderer.listen(header, 'contextmenu', (ev: MouseEvent) =>
+        this.openMenu(ev),
+      );
+      destroyRef.onDestroy(stop);
+    });
+  }
+
+  openMenu(event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const anchor = this._menuAnchor()?.nativeElement;
+    if (!anchor) return;
+    // Move the anchor before the menu measures it.
+    anchor.style.left = `${event.clientX}px`;
+    anchor.style.top = `${event.clientY}px`;
+    this._menuTrigger()?.openMenu();
+  }
 
   open(event: Event, edit?: OkrPanelEdit): void {
     // The group header toggles on click unless a projected action marks it handled.

@@ -53,17 +53,40 @@ describe('ProjectOkrResultSummaryComponent', () => {
     return fixture.nativeElement;
   };
 
-  it('offers the key-result menu only on the designated desktop', () => {
-    expect(setup(false).querySelector('.more-btn')).toBeNull();
-    TestBed.resetTestingModule();
-    expect(setup(true).querySelector('.more-btn')).not.toBeNull();
+  const rightClick = (el: HTMLElement): MouseEvent => {
+    const ev = new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 120,
+      clientY: 80,
+    });
+    el.dispatchEvent(ev);
+    fixture.detectChanges();
+    return ev;
+  };
+  const menuItems = (): string[] =>
+    Array.from(document.querySelectorAll('.mat-mdc-menu-panel [mat-menu-item]')).map(
+      (el) => el.textContent?.trim() ?? '',
+    );
+
+  afterEach(() => fixture?.componentInstance['_menuTrigger']()?.closeMenu());
+
+  it('opens the key-result menu at the pointer on a right-click', () => {
+    const host = setup(true);
+    expect(host.querySelector('button mat-icon')?.textContent).not.toBe('more_vert');
+    const ev = rightClick(host);
+    expect(ev.defaultPrevented).toBeTrue();
+    expect(menuItems().length).toBe(3);
+    const anchor = host.querySelector<HTMLElement>('.menu-anchor')!;
+    expect(anchor.style.left).toBe('120px');
+    expect(anchor.style.top).toBe('80px');
   });
 
-  it('keeps a menu click from folding or opening the group', () => {
-    const host = setup(true);
-    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
-    host.querySelector<HTMLElement>('.more-btn')!.dispatchEvent(click);
-    expect(click.defaultPrevented).toBeTrue();
+  it('leaves the right-click alone off the designated desktop', () => {
+    const host = setup(false);
+    expect(host.querySelector('.menu-anchor')).toBeNull();
+    expect(rightClick(host).defaultPrevented).toBeFalse();
+    expect(menuItems()).toEqual([]);
   });
 
   it('moves a panel showing the removed key result to the goal', async () => {

@@ -168,7 +168,7 @@ test('switches a project between its task list and its key results', async ({
 
   // Key results are note definitions: on the web their headers offer no
   // menu and no drag handle to reorder them.
-  await expect(page.locator('project-okr-result-summary .more-btn')).toHaveCount(0);
+  await expect(page.locator('project-okr-result-summary .menu-anchor')).toHaveCount(0);
   await expect(page.locator('collapsible.task-section .is-drag-handle')).toHaveCount(0);
 
   // The detail panel opens from a header; on the web it is read-only.
