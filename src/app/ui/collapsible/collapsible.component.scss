@@ -52,6 +52,14 @@
   color: var(--text-color);
 }
 
+// A heading that owns content of its own, as a key result owns its tasks:
+// flat, and set one step above the 14px task text instead of one below, so the
+// thing the rows belong to reads first. Chrome headings stay labels.
+:host(.task-section.task-section-flat.task-section-prominent) .collapsible-title {
+  font-size: var(--font-size-lg);
+  color: var(--text-color-most-intense);
+}
+
 :host(.hasCount) .collapsible-title {
   flex-grow: 0;
 }

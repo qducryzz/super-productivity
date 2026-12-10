@@ -2194,6 +2194,15 @@ describe('TaskViewCustomizerService', () => {
       expect(service.collapsedGroupIds()).not.toContain('group1');
     });
 
+    it('should expand or collapse several groups at once and leave others alone', () => {
+      service.toggleGroupExpansion('other');
+      service.toggleGroupExpansion('a');
+      service.setGroupsExpanded(['a', 'b'], false);
+      expect(service.collapsedGroupIds()).toEqual(['other', 'a', 'b']);
+      service.setGroupsExpanded(['a', 'b'], true);
+      expect(service.collapsedGroupIds()).toEqual(['other']);
+    });
+
     it('should persist collapsedGroupIds to localStorage', (done) => {
       service.toggleGroupExpansion('group2');
 

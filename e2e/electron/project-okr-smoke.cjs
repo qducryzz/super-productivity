@@ -348,12 +348,15 @@ async function run() {
     const restoreGroup = krGroup('Backup restored');
     await expect(successGroup).toContainText('76 %');
     const reviewBeforeTasks = await readNote();
-    // A key result's "Add task" row opens the regular add-task bar, the one
+    // The + in a key result's heading opens the regular add-task bar, the one
     // the header's + opens. Filled like the other E2E helpers do: the bar
     // reads its parsed title, which lags behind machine-speed typing.
     const globalBar = page.locator('add-task-bar.global .main-input');
     const addTo = async (group, title) => {
-      await group.getByRole('button', { name: 'Add task to this key result' }).click();
+      await group
+        .locator('.collapsible-header')
+        .getByRole('button', { name: 'Add task to this key result' })
+        .click();
       await expect(globalBar).toBeFocused();
       await globalBar.fill(title);
       await globalBar.press('Enter');

@@ -341,3 +341,26 @@ finish-day-btn,
   padding-top: var(--s);
   border-top: 1px solid var(--divider-color);
 }
+
+// Key results are separated by air, not lines (their headings are flat), and
+// their tasks sit indented under the title, as subtasks sit under a parent.
+.okr-key-results > collapsible + collapsible {
+  margin-top: var(--s3);
+}
+
+.okr-kr-body {
+  padding-left: var(--s3);
+}
+
+// The header's add button shows on pointing at the key result; touch keeps it.
+:host-context(.isMousePrimary) .okr-key-results > collapsible {
+  project-okr-add-task.is-compact {
+    opacity: 0;
+    transition: opacity var(--transition-fast);
+  }
+
+  &:hover project-okr-add-task.is-compact,
+  &:focus-within project-okr-add-task.is-compact {
+    opacity: 1;
+  }
+}

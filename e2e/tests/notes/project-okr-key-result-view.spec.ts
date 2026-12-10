@@ -129,7 +129,10 @@ test('switches a project between its task list and its key results', async ({
       has: page.locator('.collapsible-header', { hasText: title }),
     });
   await expect(group('降低核心流程错误率')).toContainText('Fix flaky login test');
-  await expect(group('降低核心流程错误率')).toContainText('Unverified');
+  // Unverified is the starting state, so the heading leaves it out.
+  await expect(
+    group('降低核心流程错误率').locator('.collapsible-header'),
+  ).not.toContainText('Unverified');
   // An empty key result still shows, as a drop target.
   await expect(group('备份恢复通过验收')).toBeVisible();
   await expect(group('No key result')).toContainText('Update onboarding copy');
@@ -139,7 +142,9 @@ test('switches a project between its task list and its key results', async ({
   // A key result's "Add task" opens the regular add-task bar; the new task is
   // linked to that key result. It writes only the task, so the web can too.
   const globalBar = page.locator('add-task-bar.global .main-input');
+  // The + in the key result's heading (an empty one also has a row below).
   await group('备份恢复通过验收')
+    .locator('.collapsible-header')
     .getByRole('button', { name: 'Add task to this key result' })
     .click();
   await expect(globalBar).toBeFocused();
@@ -198,7 +203,7 @@ test('switches a project between its task list and its key results', async ({
   await expect(panel.locator('.more-btn')).toHaveCount(0);
   await expect(panel.locator('form')).toHaveCount(0);
   await expect(page.locator('project-okr-add-bar form')).toHaveCount(0);
-  await page.locator('project-okr-view-header button').first().click();
+  await page.locator('project-okr-view-header button[mat-button]').click();
   await expect(panel).toContainText('提高核心流程的可靠性');
 
   // A second goal (its own review note) shows below the first with its own

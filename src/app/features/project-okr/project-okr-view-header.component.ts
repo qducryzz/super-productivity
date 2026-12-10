@@ -6,25 +6,32 @@ import {
   inject,
   input,
 } from '@angular/core';
-import { MatButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
+import { MatTooltip } from '@angular/material/tooltip';
 
 import { TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../t.const';
 import { ProjectOkrPanelService } from './project-okr-panel.service';
+import { TaskViewCustomizerService } from '../task-view-customizer/task-view-customizer.service';
 import { ProjectOkrService } from './project-okr.service';
-import { isKeyResultMet, type ProjectOkrView } from './project-okr-view.util';
+import {
+  isKeyResultMet,
+  keyResultGroupKey,
+  type ProjectOkrView,
+} from './project-okr-view.util';
 
 /**
  * A goal above its key-result groups in the task list; a project can have
  * several, each with its own header. The met count is a count
  * of key results, not a score. The button opens the goal in the detail panel,
- * read-only where note edits are not allowed.
+ * read-only where note edits are not allowed. The fold button collapses all of
+ * the goal's key results to one line each, for an overview, or expands them.
  */
 @Component({
   selector: 'project-okr-view-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButton, MatIcon, TranslatePipe],
+  imports: [MatButton, MatIconButton, MatIcon, MatTooltip, TranslatePipe],
   template: `
     <mat-icon class="goal-icon">flag</mat-icon>
     <div class="goal">
@@ -36,6 +43,19 @@ import { isKeyResultMet, type ProjectOkrView } from './project-okr-view.util';
         T.F.NOTE.OKR.MET_COUNT
           | translate: { met: metCount(), total: view().keyResults.length }
       }}</span>
+    }
+    @if (groupKeys().length) {
+      @let label = isAnyExpanded() ? T.F.NOTE.OKR.COLLAPSE_KRS : T.F.NOTE.OKR.EXPAND_KRS;
+      <button
+        mat-icon-button
+        type="button"
+        class="fold-btn"
+        [matTooltip]="label | translate"
+        [attr.aria-label]="label | translate"
+        (click)="toggleFold($event)"
+      >
+        <mat-icon>{{ isAnyExpanded() ? 'unfold_less' : 'unfold_more' }}</mat-icon>
+      </button>
     }
     <button
       mat-button
@@ -72,8 +92,11 @@ import { isKeyResultMet, type ProjectOkrView } from './project-okr-view.util';
       color: var(--text-color-muted);
     }
 
+    /* One step above the key results' 16px headings, which sit above 14px tasks. */
     .goal-text {
+      font-size: var(--font-size-xl);
       font-weight: var(--font-weight-semibold);
+      color: var(--text-color-most-intense);
       overflow-wrap: anywhere;
     }
 
@@ -86,14 +109,31 @@ import { isKeyResultMet, type ProjectOkrView } from './project-okr-view.util';
 })
 export class ProjectOkrViewHeaderComponent {
   private readonly _panel = inject(ProjectOkrPanelService);
+  private readonly _customizer = inject(TaskViewCustomizerService);
   readonly canManage = inject(ProjectOkrService).canManage;
 
   readonly view = input.required<ProjectOkrView>();
   readonly projectId = input.required<string>();
+  /** The group keys of this goal's key results in the key-result view. */
+  readonly groupKeys = computed(() =>
+    this.view().keyResults.map((kr) =>
+      keyResultGroupKey({ noteId: this.view().noteId, krId: kr.krId }),
+    ),
+  );
+  readonly isAnyExpanded = computed(() => {
+    const collapsed = this._customizer.collapsedGroupIds();
+    return this.groupKeys().some((key) => !collapsed.includes(key));
+  });
   readonly metCount = computed(
     () => this.view().keyResults.filter((kr) => isKeyResultMet(kr)).length,
   );
   readonly T = T;
+
+  toggleFold(event: Event): void {
+    // The whole line opens the goal; folding is not opening it.
+    event.stopPropagation();
+    this._customizer.setGroupsExpanded(this.groupKeys(), !this.isAnyExpanded());
+  }
 
   // The whole goal line opens the goal, as a task row opens task details;
   // the button stays as the keyboard way in.

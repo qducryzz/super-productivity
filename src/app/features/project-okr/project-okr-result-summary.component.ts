@@ -45,38 +45,39 @@ import { ProjectOkrService } from './project-okr.service';
   template: `
     @let kr = keyResult();
     @let def = kr.definition;
-    <button
-      type="button"
-      class="summary"
-      [class.is-met]="isMet()"
-      [matTooltip]="
-        kr.progress.verifiedAt
-          ? (T.F.NOTE.OKR.VERIFIED_AT | translate) +
-            ': ' +
-            (kr.progress.verifiedAt | date: 'medium')
-          : (T.F.NOTE.OKR.UNVERIFIED | translate)
-      "
-      (click)="open($event, 'result')"
-    >
-      @if (def.type === 'number') {
-        @if (kr.progress.verifiedAt === null) {
-          {{ T.F.NOTE.OKR.UNVERIFIED | translate }}
+    <!-- Unverified is where every key result starts, so the heading says
+         nothing until there is a result; a numeric one still shows its target.
+         The panel spells the state out. -->
+    @if (kr.progress.verifiedAt !== null || def.type === 'number') {
+      <button
+        type="button"
+        class="summary"
+        [class.is-met]="isMet()"
+        [matTooltip]="
+          kr.progress.verifiedAt
+            ? (T.F.NOTE.OKR.VERIFIED_AT | translate) +
+              ': ' +
+              (kr.progress.verifiedAt | date: 'medium')
+            : (T.F.NOTE.OKR.UNVERIFIED | translate)
+        "
+        (click)="open($event, 'result')"
+      >
+        @if (def.type === 'number') {
+          @if (kr.progress.verifiedAt !== null) {
+            {{ kr.progress.value }} {{ def.unit }} ·
+          }
+          <span class="target"
+            >{{ def.comparison === 'gte' ? '≥' : '≤' }} {{ def.target }}
+            {{ def.unit }}</span
+          >
         } @else {
-          {{ kr.progress.value }} {{ def.unit }}
+          {{
+            (kr.progress.status === 'met' ? T.F.NOTE.OKR.MET : T.F.NOTE.OKR.NOT_MET)
+              | translate
+          }}
         }
-        <span class="target"
-          >· {{ def.comparison === 'gte' ? '≥' : '≤' }} {{ def.target }}
-          {{ def.unit }}</span
-        >
-      } @else if (kr.progress.verifiedAt === null) {
-        {{ T.F.NOTE.OKR.UNVERIFIED | translate }}
-      } @else {
-        {{
-          (kr.progress.status === 'met' ? T.F.NOTE.OKR.MET : T.F.NOTE.OKR.NOT_MET)
-            | translate
-        }}
-      }
-    </button>
+      </button>
+    }
     <button
       type="button"
       class="open-btn"

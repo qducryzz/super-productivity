@@ -171,7 +171,7 @@
                       [projectId]="view.projectId"
                     ></project-okr-view-header>
                     <div
-                      class="task-groups"
+                      class="task-groups okr-key-results"
                       cdkDropList
                       cdkDropListLockAxis="y"
                       [cdkDropListData]="view.noteId"
@@ -181,8 +181,12 @@
                     >
                       @for (group of goal.groups; track group.key) {
                         @let keyResult = group.keyResult!;
+                        @let isKrCollapsed =
+                          customizerService.collapsedGroupIds().includes(group.key);
+                        <!-- Collapsed, a key result is one line: its title, how
+                             many tasks wait under it, and its result. -->
                         <collapsible
-                          class="task-section"
+                          class="task-section task-section-flat task-section-prominent"
                           cdkDrag
                           [cdkDragData]="{
                             okrNoteId: view.noteId,
@@ -192,10 +196,13 @@
                           [cdkDragStartDelay]="dragDelayForTouch()"
                           [isTitleDragHandle]="canReorderKeyResults"
                           [title]="keyResult.definition.title"
-                          [isIconBefore]="true"
-                          [isExpanded]="
-                            !customizerService.collapsedGroupIds().includes(group.key)
+                          [count]="
+                            isKrCollapsed && group.tasks.length
+                              ? group.tasks.length
+                              : undefined
                           "
+                          [isIconBefore]="true"
+                          [isExpanded]="!isKrCollapsed"
                           (isExpandedChange)="
                             customizerService.toggleGroupExpansion(group.key)
                           "
@@ -211,21 +218,34 @@
                             [projectId]="view.projectId"
                             [noteId]="view.noteId"
                           ></project-okr-result-summary>
-                          <project-okr-result-detail
-                            [keyResult]="keyResult"
-                          ></project-okr-result-detail>
-                          <task-list
-                            [tasks]="group.tasks"
-                            listId="PARENT"
-                            listModelId="UNDONE"
-                            [groupTagId]="group.tagId"
-                            [groupKeyResultId]="group.keyResultId"
-                          ></task-list>
                           <project-okr-add-task
+                            actions
+                            class="is-compact"
+                            [isCompact]="true"
                             [projectId]="view.projectId"
                             [noteId]="view.noteId"
                             [keyResultId]="keyResult.krId"
                           ></project-okr-add-task>
+                          <div class="okr-kr-body">
+                            <project-okr-result-detail
+                              [keyResult]="keyResult"
+                            ></project-okr-result-detail>
+                            <task-list
+                              class="task-list-no-top-line"
+                              [tasks]="group.tasks"
+                              listId="PARENT"
+                              listModelId="UNDONE"
+                              [groupTagId]="group.tagId"
+                              [groupKeyResultId]="group.keyResultId"
+                            ></task-list>
+                            @if (!group.tasks.length) {
+                              <project-okr-add-task
+                                [projectId]="view.projectId"
+                                [noteId]="view.noteId"
+                                [keyResultId]="keyResult.krId"
+                              ></project-okr-add-task>
+                            }
+                          </div>
                         </collapsible>
                       }
                     </div>

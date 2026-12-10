@@ -87,18 +87,25 @@ import { ProjectOkrService } from './project-okr.service';
       min-width: 0;
     }
 
+    /* At rest a quiet line like the other add rows of the view; it becomes a
+       field only while in use. */
     form {
       display: grid;
       gap: var(--s-half);
-      margin: var(--s) 0 var(--s);
-      padding: var(--s-half) var(--s-half) var(--s-half) var(--s2);
-      border: 1px solid var(--divider-color);
+      margin: var(--s2) 0 var(--s);
+      padding: 0 var(--s-half) 0 var(--s);
+      border: 1px solid transparent;
       border-radius: var(--card-border-radius);
-      background: var(--card-bg);
     }
 
-    form:focus-within {
+    form:hover {
+      background: var(--state-hover);
+    }
+
+    form:focus-within,
+    form.has-text {
       border-color: var(--c-primary);
+      background: var(--card-bg);
     }
 
     .row {

@@ -60,18 +60,19 @@ import { ProjectOkrService } from './project-okr.service';
     form {
       display: grid;
       gap: var(--s-half);
-      margin: var(--s2) 0 var(--s);
-      padding: var(--s-half) var(--s-half) var(--s-half) var(--s2);
-      border: 1px dashed var(--divider-color);
+      margin: 0 0 var(--s);
+      padding: 0 var(--s-half) 0 var(--s);
+      border: 1px solid transparent;
       border-radius: var(--card-border-radius);
     }
 
+    /* Quiet at rest, like the add-key-result line above it. */
     form:hover {
-      border-color: var(--text-color-muted);
+      background: var(--state-hover);
     }
 
-    form:focus-within {
-      border-style: solid;
+    form:focus-within,
+    form.has-text {
       border-color: var(--c-primary);
       background: var(--card-bg);
     }

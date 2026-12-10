@@ -261,6 +261,13 @@ export class TaskViewCustomizerService {
     }
   }
 
+  /** Expands or collapses several groups at once, leaving the others as they are. */
+  setGroupsExpanded(groupIds: readonly string[], isExpanded: boolean): void {
+    const current = this.collapsedGroupIds();
+    const others = current.filter((id) => !groupIds.includes(id));
+    this.collapsedGroupIds.set(isExpanded ? others : [...others, ...groupIds]);
+  }
+
   private _allProjects: Project[] = [];
   private _projectsLoaded = false;
 
