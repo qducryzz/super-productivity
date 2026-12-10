@@ -221,8 +221,6 @@
                           ></project-okr-result-summary>
                           <project-okr-add-task
                             actions
-                            class="is-compact"
-                            [isCompact]="true"
                             [projectId]="view.projectId"
                             [noteId]="view.noteId"
                             [keyResultId]="keyResult.krId"
@@ -231,29 +229,14 @@
                             <project-okr-result-detail
                               [keyResult]="keyResult"
                             ></project-okr-result-detail>
-                            <!-- Empty, the add row sits inside the list's drop
-                                 zone instead of below it, so the key result
-                                 takes one row, not a gap and a row. -->
-                            <div
-                              class="okr-kr-tasks"
-                              [class.is-empty]="!group.tasks.length"
-                            >
-                              <task-list
-                                class="task-list-no-top-line"
-                                [tasks]="group.tasks"
-                                listId="PARENT"
-                                listModelId="UNDONE"
-                                [groupTagId]="group.tagId"
-                                [groupKeyResultId]="group.keyResultId"
-                              ></task-list>
-                              @if (!group.tasks.length) {
-                                <project-okr-add-task
-                                  [projectId]="view.projectId"
-                                  [noteId]="view.noteId"
-                                  [keyResultId]="keyResult.krId"
-                                ></project-okr-add-task>
-                              }
-                            </div>
+                            <task-list
+                              class="task-list-no-top-line"
+                              [tasks]="group.tasks"
+                              listId="PARENT"
+                              listModelId="UNDONE"
+                              [groupTagId]="group.tagId"
+                              [groupKeyResultId]="group.keyResultId"
+                            ></task-list>
                           </div>
                         </collapsible>
                       }

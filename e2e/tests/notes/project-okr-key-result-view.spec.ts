@@ -157,7 +157,7 @@ test('switches a project between its task list and its key results', async ({
   // A key result's "Add task" opens the regular add-task bar; the new task is
   // linked to that key result. It writes only the task, so the web can too.
   const globalBar = page.locator('add-task-bar.global .main-input');
-  // The + in the key result's heading (an empty one also has a row below).
+  // The + in the key result's heading is the one add-task entry there.
   await group('备份恢复通过验收')
     .locator('.collapsible-header')
     .getByRole('button', { name: 'Add task to this key result' })
