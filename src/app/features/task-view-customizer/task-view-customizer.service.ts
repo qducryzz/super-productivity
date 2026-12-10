@@ -115,6 +115,8 @@ export interface CustomizedUndoneTasks {
   okrGoals?: CustomizedGoalGroups[];
   /** Key-result grouping only: the "No key result" group, shown after the goals. */
   okrUnlinked?: CustomizedTaskGroup;
+  /** Key-result grouping only: the project, for adding a goal when it has none. */
+  okrProjectId?: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -186,21 +188,25 @@ export class TaskViewCustomizerService {
       .map(toProjectOkrView)
       .filter((view): view is ProjectOkrView => !!view),
   );
-  readonly hasOkr = computed(() => this.okrViews().length > 0);
+  /** Whether the key-result view is offered: in any project, goals or not. */
+  readonly canGroupByKeyResult = computed(() => !!this._activeProjectId());
+  // Any project can show the key-result view: without a goal yet it lists the
+  // tasks under "No key result" and offers to add one.
   readonly isGroupedByKeyResult = computed(
-    () => this.selectedGroup().type === GROUP_OPTION_TYPE.keyResult && this.hasOkr(),
+    () =>
+      this.selectedGroup().type === GROUP_OPTION_TYPE.keyResult &&
+      !!this._activeProjectId(),
   );
 
   // "Group By: Project" would collapse into a single group inside a single-project
-  // view, so offer it only for tag contexts. See issue #7279. "Key Result" needs
-  // the project's review, which only a project can have.
+  // view, so offer it only for tag contexts. See issue #7279. "Key Result" is
+  // per project: goals belong to one.
   availableGroupOptions = computed(() => {
     const isInProject = this._isInProject();
-    const hasOkr = isInProject && this.hasOkr();
     return OPTIONS.group.list.filter((opt) =>
       opt.type === GROUP_OPTION_TYPE.project
         ? !isInProject
-        : opt.type !== GROUP_OPTION_TYPE.keyResult || hasOkr,
+        : opt.type !== GROUP_OPTION_TYPE.keyResult || isInProject,
     );
   });
 
@@ -378,17 +384,20 @@ export class TaskViewCustomizerService {
       toObservable(this._criteriaCtx),
       // Key-result groups follow the review notes' definitions and titles.
       toObservable(this.okrViews),
+      toObservable(this._activeProjectId),
     ]).pipe(
-      map(([tasks, sort, group, filter, , ctx, okrViews]) => {
+      map(([tasks, sort, group, filter, , ctx, okrViews, projectId]) => {
         const criteria = this._toCriteria(filter);
         const isDefaultFilter = !criteria;
         const isDefaultSort = !sort.type;
-        // Without a valid review (deleted, duplicated or broken note) the
-        // stored key-result choice shows the plain list; the menu still shows
-        // the choice so it can be cleared.
-        const isKeyResultGroup = group.type === GROUP_OPTION_TYPE.keyResult;
-        const hasOkr = okrViews.length > 0;
-        const isDefaultGroup = !group.type || (isKeyResultGroup && !hasOkr);
+        // Key-result grouping only exists in a project (a stored choice is
+        // reset outside one); a project without a valid goal shows no goals,
+        // only "No key result" and the row to add a goal.
+        const isKeyResultGroup =
+          group.type === GROUP_OPTION_TYPE.keyResult && projectId !== null;
+        const isDefaultGroup =
+          !group.type ||
+          (!isKeyResultGroup && group.type === GROUP_OPTION_TYPE.keyResult);
 
         if (isDefaultFilter && isDefaultSort && isDefaultGroup) {
           return { result: { list: tasks }, isDefault: true };
@@ -401,7 +410,7 @@ export class TaskViewCustomizerService {
           ? filtered
           : this.applySort(filtered, sort.type, sort.order);
 
-        if (isKeyResultGroup && hasOkr) {
+        if (isKeyResultGroup) {
           const { goals, unlinked } = groupTasksByKeyResult(sorted, okrViews);
           const toGroup = (
             keyResultGroup: KeyResultTaskGroup<TaskWithSubTasks>,
@@ -421,7 +430,14 @@ export class TaskViewCustomizerService {
           const groups = [...okrGoals.flatMap((goal) => goal.groups), okrUnlinked];
           const grouped = Object.fromEntries(groups.map((g) => [g.key, g.tasks]));
           return {
-            result: { list: sorted, grouped, groups, okrGoals, okrUnlinked },
+            result: {
+              list: sorted,
+              grouped,
+              groups,
+              okrGoals,
+              okrUnlinked,
+              okrProjectId: projectId ?? undefined,
+            },
             isDefault: false,
           };
         }

@@ -89,7 +89,7 @@ describe('PageTitleComponent', () => {
   let isXxxs$: BehaviorSubject<{ matches: boolean }>;
   let isXs: WritableSignal<boolean>;
   let openMenuRequest$: Subject<void>;
-  let hasOkr: WritableSignal<boolean>;
+  let canGroupByKeyResult: WritableSignal<boolean>;
   let isGroupedByKeyResult: WritableSignal<boolean>;
   let toggleKeyResultGroupingSpy: jasmine.Spy;
   let openSpy: jasmine.Spy;
@@ -145,7 +145,7 @@ describe('PageTitleComponent', () => {
       useValue: {
         isCustomized: () => false,
         openMenuRequest$,
-        hasOkr: () => hasOkr(),
+        canGroupByKeyResult: () => canGroupByKeyResult(),
         isGroupedByKeyResult: () => isGroupedByKeyResult(),
         toggleKeyResultGrouping: toggleKeyResultGroupingSpy,
       },
@@ -202,7 +202,7 @@ describe('PageTitleComponent', () => {
     isXxxs$ = new BehaviorSubject<{ matches: boolean }>({ matches: false });
     isXs = signal(false);
     openMenuRequest$ = new Subject<void>();
-    hasOkr = signal(false);
+    canGroupByKeyResult = signal(false);
     isGroupedByKeyResult = signal(false);
     toggleKeyResultGroupingSpy = jasmine.createSpy('toggleKeyResultGrouping');
     editBoardSpy = jasmine.createSpy('editBoard').and.returnValue(Promise.resolve());
@@ -643,21 +643,21 @@ describe('PageTitleComponent', () => {
         typeAndId$.next({ activeId: 'p1', activeType: WorkContextType.PROJECT });
       });
 
-      it('appears only on the work view of a project with goals and results', async () => {
+      it('appears only on the work view of a project', async () => {
         expect(okrButton(await renderAt('/project/p1/tasks'))).toBeNull();
-        hasOkr.set(true);
+        canGroupByKeyResult.set(true);
         expect(okrButton(await renderAt('/project/p1/tasks'))).not.toBeNull();
         expect(okrButton(await renderAt('/project/p1/notes'))).toBeNull();
       });
 
       it('leaves the switch to the Group by menu on phones', async () => {
-        hasOkr.set(true);
+        canGroupByKeyResult.set(true);
         isXs.set(true);
         expect(okrButton(await renderAt('/project/p1/tasks'))).toBeNull();
       });
 
       it('shows the grouping state and toggles it', async () => {
-        hasOkr.set(true);
+        canGroupByKeyResult.set(true);
         const host = await renderAt('/project/p1/tasks');
         const button = okrButton(host)!;
         expect(button.getAttribute('aria-pressed')).toBe('false');

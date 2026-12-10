@@ -113,9 +113,11 @@ import { LayoutService } from '../../layout/layout.service';
               <mat-icon svgIcon="plainspace"></mat-icon>
             </button>
           }
-          <!-- Same state as Group by → Key Result; only for a project with a
-               goals-and-results note. Phones use the menu, as with List/Board. -->
-          @if (isWorkViewPage() && !isXs() && taskViewCustomizerService.hasOkr()) {
+          <!-- Same state as Group by → Key Result; in any project, so a goal
+               can be added from the view. Phones use the menu, as with List/Board. -->
+          @if (
+            isWorkViewPage() && !isXs() && taskViewCustomizerService.canGroupByKeyResult()
+          ) {
             <button
               class="okr-view-btn"
               [class.isCustomized]="taskViewCustomizerService.isGroupedByKeyResult()"

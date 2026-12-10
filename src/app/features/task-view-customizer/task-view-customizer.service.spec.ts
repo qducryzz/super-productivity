@@ -2079,16 +2079,15 @@ describe('TaskViewCustomizerService', () => {
           requestAnimationFrame(() => result$.pipe(take(1)).subscribe(resolve));
         });
 
-      it('is offered while the project has at least one valid goal', () => {
+      it('is offered in a project, with or without a valid goal', () => {
         const types = (): (GROUP_OPTION_TYPE | null)[] =>
           testService.availableGroupOptions().map((opt) => opt.type);
-        expect(types()).not.toContain(GROUP_OPTION_TYPE.keyResult);
+        expect(types()).toContain(GROUP_OPTION_TYPE.keyResult);
+        expect(testService.canGroupByKeyResult()).toBeTrue();
         setNotes([reviewNote]);
         expect(types()).toContain(GROUP_OPTION_TYPE.keyResult);
-        setNotes([reviewNote, { ...reviewNote, id: 'second' }]);
-        expect(types()).toContain(GROUP_OPTION_TYPE.keyResult);
         setNotes([{ ...reviewNote, content: '<!-- sp-okr:v1 -->\nbroken' }]);
-        expect(types()).not.toContain(GROUP_OPTION_TYPE.keyResult);
+        expect(types()).toContain(GROUP_OPTION_TYPE.keyResult);
       });
 
       it('groups by key result in definition order with drop targets and the goal', async () => {
@@ -2161,13 +2160,14 @@ describe('TaskViewCustomizerService', () => {
         expect(result.okrUnlinked!.tasks).toEqual([]);
       });
 
-      it('shows the plain list while the stored choice has no valid review', async () => {
+      it('shows no goals, only "No key result" and the project, without a valid goal', async () => {
         testService.setGroup(keyResultOption);
         const result = await firstCustomized([linked('first', 'KR-1')]);
-        expect(result.groups).toBeUndefined();
-        expect(result.list.map((t) => t.id)).toEqual(['first']);
-        expect(testService.isGroupedByKeyResult()).toBeFalse();
-        expect(testService.selectedGroup().type).toBe(GROUP_OPTION_TYPE.keyResult);
+        expect(result.okrGoals).toEqual([]);
+        expect(result.okrUnlinked!.tasks.map((t) => t.id)).toEqual(['first']);
+        expect(result.groups).toEqual([result.okrUnlinked!]);
+        expect(result.okrProjectId).toBe('Project A');
+        expect(testService.isGroupedByKeyResult()).toBeTrue();
       });
 
       it('toggles between the plain list and key-result grouping', () => {

@@ -255,32 +255,36 @@
                     ></project-okr-add-bar>
                   </section>
                 }
+                <!-- Without a goal, an empty "No key result" has nothing to set
+                     apart; it stays while there are goals, as a drop target. -->
                 @if (customized.okrUnlinked; as group) {
-                  <div class="task-groups">
-                    <collapsible
-                      class="task-section"
-                      [title]="T.F.TASK_VIEW.CUSTOMIZER.GROUP_NO_KEY_RESULT | translate"
-                      [isIconBefore]="true"
-                      [isExpanded]="
-                        !customizerService.collapsedGroupIds().includes(group.key)
-                      "
-                      (isExpandedChange)="
-                        customizerService.toggleGroupExpansion(group.key)
-                      "
-                      [isGroup]="true"
-                    >
-                      <task-list
-                        [tasks]="group.tasks"
-                        listId="PARENT"
-                        listModelId="UNDONE"
-                        [groupTagId]="group.tagId"
-                        [groupKeyResultId]="group.keyResultId"
-                      ></task-list>
-                    </collapsible>
-                  </div>
+                  @if (goals.length || group.tasks.length) {
+                    <div class="task-groups">
+                      <collapsible
+                        class="task-section"
+                        [title]="T.F.TASK_VIEW.CUSTOMIZER.GROUP_NO_KEY_RESULT | translate"
+                        [isIconBefore]="true"
+                        [isExpanded]="
+                          !customizerService.collapsedGroupIds().includes(group.key)
+                        "
+                        (isExpandedChange)="
+                          customizerService.toggleGroupExpansion(group.key)
+                        "
+                        [isGroup]="true"
+                      >
+                        <task-list
+                          [tasks]="group.tasks"
+                          listId="PARENT"
+                          listModelId="UNDONE"
+                          [groupTagId]="group.tagId"
+                          [groupKeyResultId]="group.keyResultId"
+                        ></task-list>
+                      </collapsible>
+                    </div>
+                  }
                 }
                 <project-okr-add-goal
-                  [projectId]="goals[0].view.projectId"
+                  [projectId]="customized.okrProjectId!"
                 ></project-okr-add-goal>
               } @else {
                 <div class="task-groups">

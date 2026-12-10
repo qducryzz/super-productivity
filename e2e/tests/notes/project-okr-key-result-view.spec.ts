@@ -104,10 +104,19 @@ test('switches a project between its task list and its key results', async ({
 
   const toggle = page.locator('.okr-view-btn');
   await expect(page.locator('.task-filter-btn')).toBeVisible();
-  await expect(toggle).toHaveCount(0);
 
   await workViewPage.addTask('Fix flaky login test');
   await workViewPage.addTask('Update onboarding copy');
+  // Any project offers the key-result view; without a goal it lists the
+  // tasks under "No key result".
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('project-okr-view-header')).toHaveCount(0);
+  await expect(
+    page.locator('collapsible.task-section', { hasText: 'No key result' }),
+  ).toContainText('Update onboarding copy');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   const note = noteFrom(
     await requestNote(page, 'POST', undefined, {
       content: template,
