@@ -14,7 +14,12 @@ describe('ProjectOkrAddGoalComponent', () => {
 
   const render = (
     canManage = true,
-  ): { host: HTMLElement; component: ProjectOkrAddGoalComponent } => {
+    isAlwaysOpen = false,
+  ): {
+    host: HTMLElement;
+    component: ProjectOkrAddGoalComponent;
+    detectChanges: () => void;
+  } => {
     addGoal = jasmine.createSpy('addGoal');
     open = jasmine.createSpy('open');
     snack = jasmine.createSpy('snack');
@@ -29,9 +34,43 @@ describe('ProjectOkrAddGoalComponent', () => {
     });
     const fixture = TestBed.createComponent(ProjectOkrAddGoalComponent);
     fixture.componentRef.setInput('projectId', 'project');
+    fixture.componentRef.setInput('isAlwaysOpen', isAlwaysOpen);
     fixture.detectChanges();
-    return { host: fixture.nativeElement, component: fixture.componentInstance };
+    return {
+      host: fixture.nativeElement,
+      component: fixture.componentInstance,
+      detectChanges: () => fixture.detectChanges(),
+    };
   };
+
+  it('is a small entry until used, then a focused line that folds back when left empty', () => {
+    const { host, detectChanges } = render();
+    expect(host.querySelector('form')).toBeNull();
+    host.querySelector<HTMLElement>('.open-btn')!.click();
+    detectChanges();
+    const form = host.querySelector('form')!;
+    expect(document.activeElement).toBe(form.querySelector('input'));
+    form.dispatchEvent(new FocusEvent('focusout'));
+    detectChanges();
+    expect(host.querySelector('form')).toBeNull();
+    expect(host.querySelector('.open-btn')).not.toBeNull();
+  });
+
+  it('keeps a line with text open', () => {
+    const { host, component, detectChanges } = render();
+    component.isOpen.set(true);
+    component.title.set('Grow the community');
+    detectChanges();
+    host.querySelector('form')!.dispatchEvent(new FocusEvent('focusout'));
+    detectChanges();
+    expect(host.querySelector('form')).not.toBeNull();
+  });
+
+  it('shows the line from the start in a project without a goal', () => {
+    const { host } = render(true, true);
+    expect(host.querySelector('form')).not.toBeNull();
+    expect(host.querySelector('.open-btn')).toBeNull();
+  });
 
   it('adds the goal and opens it in the detail panel', async () => {
     const { component } = render();
@@ -61,6 +100,8 @@ describe('ProjectOkrAddGoalComponent', () => {
   });
 
   it('is absent off the designated desktop', () => {
-    expect(render(false).host.querySelector('form')).toBeNull();
+    const { host } = render(false, true);
+    expect(host.querySelector('form')).toBeNull();
+    expect(host.querySelector('.open-btn')).toBeNull();
   });
 });

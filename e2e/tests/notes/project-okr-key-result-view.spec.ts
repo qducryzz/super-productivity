@@ -57,11 +57,17 @@ const settledBox = async (locator: Locator): Promise<Box> => {
   return previous!;
 };
 
-const dragTask = async (page: Page, row: Locator, target: Locator): Promise<void> => {
+const dragTask = async (
+  page: Page,
+  row: Locator,
+  target: Locator,
+  onLifted?: () => Promise<void>,
+): Promise<void> => {
   const from = centerOf(await settledBox(row.locator('done-toggle').first()));
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x, from.y + 8, { steps: 3 });
+  await onLifted?.();
   // CDK makes room in each list the pointer crosses, which moves the lists
   // below it, so aim again once the target stops moving.
   const firstAim = centerOf(await settledBox(target));
@@ -187,11 +193,17 @@ test('switches a project between its task list and its key results', async ({
     .poll(() => okrRefOf(page, 'Update onboarding copy'))
     .toEqual({ noteId: note.id, krId: 'KR-2' });
   await expect(taskIn('备份恢复通过验收', 'Update onboarding copy')).toBeVisible();
-  // ...and dropping into "No key result", present even when empty, unlinks.
+  // ...and with its last task gone, "No key result" is no group any more:
+  // a drop zone takes its place, and dropping there unlinks.
+  await expect(group('No key result')).toHaveCount(0);
+  // The zone says what it is for only while a task is dragged.
+  const unlinkHint = page.locator('.okr-unlink-hint');
+  await expect(unlinkHint).toBeHidden();
   await dragTask(
     page,
     taskIn('降低核心流程错误率', 'Fix flaky login test'),
-    group('No key result').locator('task-list').first(),
+    page.locator('.okr-unlink-zone task-list'),
+    () => expect(unlinkHint).toBeVisible(),
   );
   await expect.poll(() => okrRefOf(page, 'Fix flaky login test')).toBeNull();
   await expect(taskIn('No key result', 'Fix flaky login test')).toBeVisible();

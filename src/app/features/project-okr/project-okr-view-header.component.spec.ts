@@ -95,6 +95,15 @@ describe('ProjectOkrViewHeaderComponent', () => {
     expect(panelOpen).not.toHaveBeenCalled();
   });
 
+  it('asks for the add-key-result line from its +, without opening the goal', () => {
+    const { host, component } = render();
+    const asked = jasmine.createSpy('addKeyResult');
+    component.addKeyResult.subscribe(asked);
+    host.querySelector<HTMLElement>('.add-kr-btn')!.click();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(panelOpen).not.toHaveBeenCalled();
+  });
+
   it('unfolds them when all are folded', () => {
     collapsed.set(['note:KR-1', 'note:KR-2']);
     render().host.querySelector<HTMLElement>('.fold-btn')!.click();

@@ -50,6 +50,20 @@ describe('ProjectOkrAddBarComponent', () => {
     expect(component.line()).toBe('');
   });
 
+  it('tells its host when it was used, or left empty', () => {
+    const { host, component } = render();
+    const closed = jasmine.createSpy('closed');
+    component.closed.subscribe(closed);
+    const form = host.querySelector('form')!;
+    component.line.set('Restore drill passes');
+    form.dispatchEvent(new FocusEvent('focusout'));
+    expect(closed).not.toHaveBeenCalled();
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(closed).toHaveBeenCalledTimes(1);
+    form.dispatchEvent(new FocusEvent('focusout'));
+    expect(closed).toHaveBeenCalledTimes(2);
+  });
+
   it('does nothing for an empty line', () => {
     const { host } = render();
     host.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));

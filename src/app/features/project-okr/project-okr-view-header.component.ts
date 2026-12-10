@@ -5,6 +5,7 @@ import {
   HostListener,
   inject,
   input,
+  output,
 } from '@angular/core';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
@@ -27,6 +28,7 @@ import {
  * of key results, not a score. The button opens the goal in the detail panel,
  * read-only where note edits are not allowed. The fold button collapses all of
  * the goal's key results to one line each, for an overview, or expands them.
+ * The + asks for a key result to be added, as a key result's + adds a task.
  */
 @Component({
   selector: 'project-okr-view-header',
@@ -43,6 +45,18 @@ import {
         T.F.NOTE.OKR.MET_COUNT
           | translate: { met: metCount(), total: view().keyResults.length }
       }}</span>
+    }
+    @if (canManage) {
+      <button
+        mat-icon-button
+        type="button"
+        class="add-kr-btn"
+        [matTooltip]="T.F.NOTE.OKR.ADD_KR | translate"
+        [attr.aria-label]="T.F.NOTE.OKR.ADD_KR | translate"
+        (click)="requestKeyResult($event)"
+      >
+        <mat-icon>add</mat-icon>
+      </button>
     }
     @if (groupKeys().length) {
       @let label = isAnyExpanded() ? T.F.NOTE.OKR.COLLAPSE_KRS : T.F.NOTE.OKR.EXPAND_KRS;
@@ -100,6 +114,11 @@ import {
       overflow-wrap: anywhere;
     }
 
+    /* As quiet as a key result's own +. */
+    .add-kr-btn {
+      color: var(--text-color-muted);
+    }
+
     .met-count {
       font-size: var(--font-size-sm);
       font-variant-numeric: tabular-nums;
@@ -114,6 +133,8 @@ export class ProjectOkrViewHeaderComponent {
 
   readonly view = input.required<ProjectOkrView>();
   readonly projectId = input.required<string>();
+  /** The + was used: show this goal's add-key-result line. */
+  readonly addKeyResult = output<void>();
   /** The group keys of this goal's key results in the key-result view. */
   readonly groupKeys = computed(() =>
     this.view().keyResults.map((kr) =>
@@ -133,6 +154,12 @@ export class ProjectOkrViewHeaderComponent {
     // The whole line opens the goal; folding is not opening it.
     event.stopPropagation();
     this._customizer.setGroupsExpanded(this.groupKeys(), !this.isAnyExpanded());
+  }
+
+  requestKeyResult(event: Event): void {
+    // The whole line opens the goal; adding a key result is not opening it.
+    event.stopPropagation();
+    this.addKeyResult.emit();
   }
 
   // The whole goal line opens the goal, as a task row opens task details;

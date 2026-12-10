@@ -352,6 +352,74 @@ finish-day-btn,
   padding-left: var(--s3);
 }
 
+// An empty key result: the add row lies over the list's drop zone, which
+// keeps its full height as a target. While a task is dragged over the list,
+// the row steps aside for the drop placeholder.
+.okr-kr-tasks.is-empty {
+  position: relative;
+
+  project-okr-add-task {
+    position: absolute;
+    inset: 0 0 auto 0;
+    margin-top: var(--s-half);
+  }
+}
+
+.today .okr-kr-tasks.is-empty task-list ::ng-deep > .task-list-inner {
+  min-height: var(--s5);
+}
+
+:host ::ng-deep .okr-kr-tasks.is-empty:has(.cdk-drop-list-dragging) project-okr-add-task {
+  visibility: hidden;
+}
+
+// A goal's add-key-result line starts where its key results' tasks do.
+.okr-goal project-okr-add-bar {
+  padding-left: var(--s3);
+}
+
+// With goals above and no unlinked task, dropping a task here unlinks it. The
+// zone keeps its size at rest, so what CDK measures when a drag starts is the
+// real target; the outline (global, on every receiving list) and the hint
+// only show during a drag.
+.okr-unlink-zone {
+  position: relative;
+}
+
+.today .okr-unlink-zone task-list ::ng-deep > .task-list-inner {
+  min-height: var(--s6);
+}
+
+.okr-unlink-hint {
+  // Out of the flow, so showing it never resizes the zone. (`display`, not
+  // `visibility`: mat-icon sets its own.)
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s);
+  font-size: var(--font-size-sm);
+  color: var(--c-primary);
+  pointer-events: none;
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    line-height: 18px;
+  }
+}
+
+// Offered while a task is dragged elsewhere; hidden again once the task is
+// over the zone, where its placeholder shows instead.
+:host
+  ::ng-deep
+  .okr-unlink-zone:has(.cdk-drop-list-receiving):not(:has(.cdk-drop-list-dragging))
+  .okr-unlink-hint {
+  display: flex;
+}
+
 // The header's add button shows on pointing at the key result; touch keeps it.
 :host-context(.isMousePrimary) .okr-key-results > collapsible {
   project-okr-add-task.is-compact {

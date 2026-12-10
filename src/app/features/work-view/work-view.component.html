@@ -158,17 +158,18 @@
           @if (customizedUndoneTasks(); as customized) {
             @if (customized.groups) {
               @if (customized.okrGoals; as goals) {
-                <!-- The key-result view: one block per goal (its header, its
-                     key results and its add-key-result bar), then the tasks
-                     of no goal's key result, then a row to add a goal. Key
-                     results reorder by their titles within their goal
-                     (desktop note owner only). -->
+                <!-- The key-result view: one block per goal (its header and
+                     its key results; the header's + shows the line to add a
+                     key result), then where to add a goal, then the tasks of
+                     no goal's key result. Key results reorder by their titles
+                     within their goal (desktop note owner only). -->
                 @for (goal of goals; track goal.view.noteId) {
                   @let view = goal.view;
                   <section class="okr-goal">
                     <project-okr-view-header
                       [view]="view"
                       [projectId]="view.projectId"
+                      (addKeyResult)="requestKeyResultLine(view.noteId)"
                     ></project-okr-view-header>
                     <div
                       class="task-groups okr-key-results"
@@ -230,39 +231,63 @@
                             <project-okr-result-detail
                               [keyResult]="keyResult"
                             ></project-okr-result-detail>
-                            <task-list
-                              class="task-list-no-top-line"
-                              [tasks]="group.tasks"
-                              listId="PARENT"
-                              listModelId="UNDONE"
-                              [groupTagId]="group.tagId"
-                              [groupKeyResultId]="group.keyResultId"
-                            ></task-list>
-                            @if (!group.tasks.length) {
-                              <project-okr-add-task
-                                [projectId]="view.projectId"
-                                [noteId]="view.noteId"
-                                [keyResultId]="keyResult.krId"
-                              ></project-okr-add-task>
-                            }
+                            <!-- Empty, the add row sits inside the list's drop
+                                 zone instead of below it, so the key result
+                                 takes one row, not a gap and a row. -->
+                            <div
+                              class="okr-kr-tasks"
+                              [class.is-empty]="!group.tasks.length"
+                            >
+                              <task-list
+                                class="task-list-no-top-line"
+                                [tasks]="group.tasks"
+                                listId="PARENT"
+                                listModelId="UNDONE"
+                                [groupTagId]="group.tagId"
+                                [groupKeyResultId]="group.keyResultId"
+                              ></task-list>
+                              @if (!group.tasks.length) {
+                                <project-okr-add-task
+                                  [projectId]="view.projectId"
+                                  [noteId]="view.noteId"
+                                  [keyResultId]="keyResult.krId"
+                                ></project-okr-add-task>
+                              }
+                            </div>
                           </div>
                         </collapsible>
                       }
                     </div>
-                    <project-okr-add-bar
-                      [projectId]="view.projectId"
-                      [noteId]="view.noteId"
-                    ></project-okr-add-bar>
+                    <!-- Shown on request, and for a goal without a key
+                         result yet, where adding one is all there is to do. -->
+                    @let krLine = keyResultLineRequest();
+                    @if (krLine?.noteId === view.noteId || !goal.groups.length) {
+                      <project-okr-add-bar
+                        [projectId]="view.projectId"
+                        [noteId]="view.noteId"
+                        [focusNonce]="
+                          krLine?.noteId === view.noteId ? krLine?.nonce : undefined
+                        "
+                        (closed)="keyResultLineRequest.set(null)"
+                      ></project-okr-add-bar>
+                    }
                   </section>
                 }
-                <!-- Without a goal, an empty "No key result" has nothing to set
-                     apart; it stays while there are goals, as a drop target. -->
+                <project-okr-add-goal
+                  [projectId]="customized.okrProjectId!"
+                  [isAlwaysOpen]="!goals.length"
+                ></project-okr-add-goal>
+                <!-- "No key result" is a group only while it holds tasks. Empty,
+                     with goals above, it is a drop zone that shows while a
+                     task is dragged: dropping there takes the task out of its
+                     key result. -->
                 @if (customized.okrUnlinked; as group) {
-                  @if (goals.length || group.tasks.length) {
-                    <div class="task-groups">
+                  @if (group.tasks.length) {
+                    <div class="task-groups okr-unlinked">
                       <collapsible
                         class="task-section"
                         [title]="T.F.TASK_VIEW.CUSTOMIZER.GROUP_NO_KEY_RESULT | translate"
+                        [count]="group.tasks.length"
                         [isIconBefore]="true"
                         [isExpanded]="
                           !customizerService.collapsedGroupIds().includes(group.key)
@@ -281,11 +306,26 @@
                         ></task-list>
                       </collapsible>
                     </div>
+                  } @else if (goals.length) {
+                    <div class="okr-unlink-zone">
+                      <task-list
+                        class="task-list-no-top-line"
+                        [tasks]="group.tasks"
+                        listId="PARENT"
+                        listModelId="UNDONE"
+                        [groupTagId]="group.tagId"
+                        [groupKeyResultId]="group.keyResultId"
+                      ></task-list>
+                      <span
+                        class="okr-unlink-hint"
+                        aria-hidden="true"
+                      >
+                        <mat-icon>link_off</mat-icon>
+                        {{ T.F.NOTE.OKR.DROP_TO_UNLINK | translate }}
+                      </span>
+                    </div>
                   }
                 }
-                <project-okr-add-goal
-                  [projectId]="customized.okrProjectId!"
-                ></project-okr-add-goal>
               } @else {
                 <div class="task-groups">
                   @for (group of customized.groups; track group.key) {

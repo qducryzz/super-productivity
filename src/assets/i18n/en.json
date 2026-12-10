@@ -921,6 +921,7 @@
         "DISMISS_DELETED": "Dismiss",
         "DRAFT_HINT": "Draft. It is saved once the required fields are filled.",
         "DRAFT_NO_KR": "Add a key result before allowing automatic maintenance.",
+        "DROP_TO_UNLINK": "Drop here to remove from its key result",
         "EDIT_REMARKS": "Edit notes",
         "EVIDENCE": "Evidence",
         "EVIDENCE_LABEL": "Evidence name",

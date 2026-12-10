@@ -404,6 +404,19 @@ export class WorkViewComponent implements OnInit, OnDestroy {
   splitInputPos: number = 100;
   T: typeof T = T;
 
+  /**
+   * The goal whose add-key-result line was asked for with its header's +. The
+   * nonce changes per request, so asking again puts the focus back in the line.
+   */
+  readonly keyResultLineRequest = signal<{ noteId: string; nonce: number } | null>(null);
+
+  requestKeyResultLine(noteId: string): void {
+    this.keyResultLineRequest.update((prev) => ({
+      noteId,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+  }
+
   /** A key result's header opens its detail panel, as a task row opens task details. */
   openKeyResult(projectId: string, noteId: string, krId: string): void {
     this._okrPanel.open({ kind: 'keyResult', projectId, noteId, krId });

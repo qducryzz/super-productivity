@@ -77,7 +77,9 @@ import { ProjectOkrAddTaskTargetService } from './project-okr-add-task-target.se
     .row-btn {
       gap: var(--s);
       width: 100%;
-      padding: var(--s-half) var(--s);
+      min-height: 36px;
+      padding: 0 var(--s);
+      font-size: var(--font-size-md);
       text-align: left;
     }
 

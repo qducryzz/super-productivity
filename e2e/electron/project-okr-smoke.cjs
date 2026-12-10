@@ -88,7 +88,16 @@ async function run() {
     const savePanel = () =>
       panel.getByRole('button', { name: 'Save', exact: true }).click();
     // A line in the add bar opens a draft; it saves once the missing field is filled.
+    // The line shows by itself only for a goal without a key result; after
+    // that the + on the goal's header asks for it.
+    // Asking always (it also works while the line already shows) avoids
+    // racing the line folding away once the first key result is saved.
+    const showAddBar = async () => {
+      await page.locator('project-okr-view-header .add-kr-btn').first().click();
+      await expect(addBar).toBeFocused();
+    };
     const addKr = async (line, field, value) => {
+      await showAddBar();
       await addBar.fill(line);
       await addBar.press('Enter');
       const input = panel.getByLabel(field);
@@ -420,8 +429,15 @@ async function run() {
     // Editing a throwaway key result: rename in the panel header, edit the
     // target, record a result, remove it. Each confirmed field is one save.
     const beforeDraft = await readNote();
+    await showAddBar();
     await addBar.fill('Ship docs from 2 to 5 pages');
     await expect(page.locator('project-okr-add-bar')).toContainText('Numeric');
+    if (isCapture) {
+      await page.screenshot({
+        animations: 'disabled',
+        path: path.join(screenshots, 'desktop-add-key-result.png'),
+      });
+    }
     await addBar.press('Enter');
     await expect(panel).toContainText('Draft');
     const measurement = panel.getByLabel('How this is measured');
@@ -639,7 +655,11 @@ async function run() {
     // A second goal gets its own header, key results and add-key-result bar,
     // in a review note of its own; its tasks link to that note.
     if (await panel.count()) await closePanel();
+    // With a goal present, "Add goal" is a small entry that opens the line.
+    await expect(page.locator('project-okr-add-goal form')).toHaveCount(0);
+    await page.locator('project-okr-add-goal .open-btn').click();
     const goalInput = page.locator('project-okr-add-goal input');
+    await expect(goalInput).toBeFocused();
     await goalInput.fill('Grow the community');
     await goalInput.press('Enter');
     await expect(panel.locator('task-title')).toContainText('Grow the community');

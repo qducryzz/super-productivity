@@ -2,9 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
+  ElementRef,
   inject,
   input,
+  output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
@@ -18,8 +22,9 @@ import { ProjectOkrService } from './project-okr.service';
 /**
  * The add-key-result bar below a goal's key-result groups, like the add-task bar:
  * one line, chips showing what it understood, Enter opens the draft in the
- * detail panel to fill what the line could not give. Needs the designated
- * desktop, as every note edit does.
+ * detail panel to fill what the line could not give. The key-result view shows
+ * it on request (the + on the goal's header) and hides it again once it is left
+ * empty or used. Needs the designated desktop, as every note edit does.
  */
 @Component({
   selector: 'project-okr-add-bar',
@@ -30,9 +35,10 @@ import { ProjectOkrService } from './project-okr.service';
       <form
         [class.has-text]="!!line()"
         (submit)="submit($event)"
+        (focusout)="onFocusOut($event)"
       >
         <div class="row">
-          <mat-icon aria-hidden="true">flag</mat-icon>
+          <mat-icon aria-hidden="true">add</mat-icon>
           <input
             #lineInput
             type="text"
@@ -46,6 +52,7 @@ import { ProjectOkrService } from './project-okr.service';
           <button
             mat-icon-button
             type="submit"
+            class="send-btn"
             [disabled]="!draft()"
             [attr.aria-label]="T.F.NOTE.OKR.ADD_KR | translate"
           >
@@ -87,12 +94,12 @@ import { ProjectOkrService } from './project-okr.service';
       min-width: 0;
     }
 
-    /* At rest a quiet line like the other add rows of the view; it becomes a
-       field only while in use. */
+    /* At rest one quiet 36px row, set like the add-task rows; it becomes a
+       field, with its send button, only while in use. */
     form {
       display: grid;
       gap: var(--s-half);
-      margin: var(--s2) 0 var(--s);
+      margin: var(--s) 0 0;
       padding: 0 var(--s-half) 0 var(--s);
       border: 1px solid transparent;
       border-radius: var(--card-border-radius);
@@ -112,7 +119,16 @@ import { ProjectOkrService } from './project-okr.service';
       display: flex;
       align-items: center;
       gap: var(--s);
+      min-height: 36px;
       color: var(--text-color-muted);
+    }
+
+    .row > mat-icon {
+      flex-shrink: 0;
+      font-size: 20px;
+      width: 20px;
+      height: 20px;
+      line-height: 20px;
     }
 
     input {
@@ -123,7 +139,26 @@ import { ProjectOkrService } from './project-okr.service';
       background: transparent;
       color: var(--text-color);
       font: inherit;
-      font-size: var(--font-size-lg);
+      font-size: var(--font-size-md);
+    }
+
+    /* iOS zooms into inputs under 16px. */
+    :host-context(body.isTouchPrimary) input {
+      font-size: 16px;
+    }
+
+    input::placeholder {
+      color: var(--text-color-muted);
+    }
+
+    /* Material sets the button's display; out-rank it. */
+    form .row > .send-btn {
+      display: none;
+    }
+
+    form:focus-within .row > .send-btn,
+    form.has-text .row > .send-btn {
+      display: inline-flex;
     }
 
     /* What the line understood, shown while the bar is in use. */
@@ -171,7 +206,12 @@ export class ProjectOkrAddBarComponent {
   readonly projectId = input.required<string>();
   /** The goal the new key result joins. */
   readonly noteId = input.required<string>();
+  /** Changes each time the line is asked for: it then takes the focus. */
+  readonly focusNonce = input<number>();
+  /** Left empty, or used: whoever showed the line on request can hide it. */
+  readonly closed = output<void>();
   readonly line = signal('');
+  private readonly _lineInput = viewChild<ElementRef<HTMLInputElement>>('lineInput');
   readonly draft = computed(() => parseKeyResultQuickAdd(this.line()));
   /** Required fields the line did not give, besides the title it always gives. */
   readonly stillNeeded = computed(() => {
@@ -188,6 +228,19 @@ export class ProjectOkrAddBarComponent {
   } as const;
   readonly T = T;
 
+  constructor() {
+    effect(() => {
+      if (this.focusNonce() !== undefined) this._lineInput()?.nativeElement.focus();
+    });
+  }
+
+  /** Escape blurs the emptied line, so it ends here as well. */
+  onFocusOut(event: FocusEvent): void {
+    const form = event.currentTarget as HTMLElement;
+    if (this.line().trim() || form.contains(event.relatedTarget as Node | null)) return;
+    this.closed.emit();
+  }
+
   submit(event: Event): void {
     event.preventDefault();
     const draft = this.draft();
@@ -199,5 +252,6 @@ export class ProjectOkrAddBarComponent {
       draft,
     });
     this.line.set('');
+    this.closed.emit();
   }
 }
